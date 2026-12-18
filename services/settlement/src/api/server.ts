@@ -15,7 +15,7 @@ import {
   RETAILER,
   UPSTREAM,
 } from "../domain/catalog.js";
-import { getSale, getSaleByHash, listSales, saleEvents, TERMINAL } from "../domain/sale.js";
+import { getSale, getSaleByHash, listSales, saleEvents, searchSales, TERMINAL, type SaleState } from "../domain/sale.js";
 import { storeCapacity } from "../orchestrator/liquidity.js";
 import type { SettlementEngine } from "../orchestrator/engine.js";
 import { ledgerRows, ledgerTotals } from "../orchestrator/ledger.js";
@@ -123,7 +123,38 @@ export function buildApi(d: Deps) {
       .map((r) => r.slice(6));
   const ownsBrand = (c: Context, brandId: string) => {
     const r = role(c);
-    return isAdmin(c) || r === brandId || r === `pilot:${brandId}`;
+    return isAdmin(c) || r === brandId || r === `pilot:${brandId}` || pilotRoles(c).includes(brandId);
+  };
+
+  const ALL_STATES: SaleState[] = ["awaiting_payment", "held", "paying_brand", "brand_paid", "settled", "refunding", "refunded", "expired", "blocked", "missed"];
+  const saleQuery = (c: Context) => {
+    const f = z
+      .object({
+        q: z.string().max(60).optional(),
+        status: z.string().max(200).optional(),
+        page: z.coerce.number().int().min(1).max(100_000).default(1),
+        size: z.coerce.number().int().refine((n) => [10, 20, 50].includes(n)).default(10),
+        order: z.enum(["newest", "oldest"]).default("newest"),
+      })
+      .parse(c.req.query());
+    const states = f.status ? f.status.split(",").filter((x): x is SaleState => ALL_STATES.includes(x as SaleState)) : undefined;
+    return { q: f.q, states, page: f.page, size: f.size, order: f.order };
+  };
+  const salePage = (brandIds: string[], f: ReturnType<typeof saleQuery>) => {
+    const { rows, total } = searchSales({ brandIds, ...f });
+    const nodeStatus = db.prepare("SELECT status FROM brand_authorizations WHERE payment_hash = ?");
+    return {
+      total,
+      page: f.page,
+      size: f.size,
+      rows: rows.map((s) => ({
+        ...publicSale(s.id),
+        timeline: undefined,
+        artifacts: undefined,
+        channel: s.channel,
+        brand_node_status: (nodeStatus.get(s.payment_hash) as { status: string } | undefined)?.status ?? null,
+      })),
+    };
   };
 
   app.get("/api/health", (c) => c.json({ ok: true, network: config.network, scenario: runningScenario() }));
@@ -303,6 +334,14 @@ export function buildApi(d: Deps) {
     );
   });
 
+  app.get("/api/retailer/sales", (c) => {
+    const mine = new Set(pilotRoles(c));
+    const ids = relationshipsFor()
+      .map((r) => r.brand_id)
+      .filter((id) => brandById(id)?.kind === "demo" || mine.has(id));
+    return c.json(json(salePage(ids, saleQuery(c))));
+  });
+
   app.get("/api/retailer/statement.csv", (c) => {
     const mine = new Set(pilotRoles(c));
     const brand = c.req.query("brand");
@@ -385,7 +424,17 @@ export function buildApi(d: Deps) {
     await Promise.all(stale.map((s) => brand.status(s.payment_hash as Hex).catch(() => null)));
     const earnings = await brand.earnings().catch(() => null);
     const upstream = db.prepare("SELECT * FROM upstream_payments WHERE brand_id = ? ORDER BY created_at DESC LIMIT 20").all(brand.profile.id);
-    const sales = brand.sales().map((s) => ({ ...s, sale: getSaleByHash(s.payment_hash)?.state ?? null }));
+    const counts = db
+      .prepare(
+        `SELECT sku, SUM(CASE WHEN status = 'Paid' THEN qty ELSE 0 END) AS sold,
+                SUM(CASE WHEN status IN ('Reserving', 'Open', 'Received') THEN qty ELSE 0 END) AS held,
+                SUM(CASE WHEN status = 'Paid' THEN 1 ELSE 0 END) AS paid
+         FROM brand_authorizations WHERE brand_id = ? GROUP BY sku`,
+      )
+      .all(brand.profile.id) as { sku: string; sold: number; held: number; paid: number }[];
+    const by_sku = Object.fromEntries(counts.map((r) => [r.sku, { sold: r.sold, held: r.held }]));
+    // Recent rows only, for older clients; the full history is paginated at /api/brands/:id/sales.
+    const sales = brand.sales().slice(0, 50).map((s) => ({ ...s, sale: getSaleByHash(s.payment_hash)?.state ?? null }));
     const ledger = ledgerRows(brand.profile.id);
     return c.json(
       json({
@@ -395,11 +444,20 @@ export function buildApi(d: Deps) {
         earnings,
         received_total: ledger.reduce((a, l) => a + BigInt(l.brand_receipt as string), 0n),
         products: brand.products(),
+        by_sku,
+        paid_count: counts.reduce((a, r) => a + r.paid, 0),
         retailers: db.prepare("SELECT retailer_id, status, via, created_at FROM relationships WHERE brand_id = ?").all(brand.profile.id).map((r) => ({ ...r, name: RETAILER.name })),
         sales,
         upstream,
       }),
     );
+  });
+
+  app.get("/api/brands/:id/sales", (c) => {
+    const brand = brandById(c.req.param("id"));
+    if (!brand) return c.json({ error: "Unknown brand" }, 404);
+    if (brand.kind === "pilot" && !ownsBrand(c, brand.id)) return c.json({ error: "This pilot brand is private to its owner" }, 403);
+    return c.json(json(salePage([brand.id], saleQuery(c))));
   });
 
   app.get("/api/brands/:id/statement.csv", (c) => {

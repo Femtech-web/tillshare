@@ -65,6 +65,38 @@ export function listSales(limit = 100): Sale[] {
   return db.prepare("SELECT * FROM sales ORDER BY created_at DESC LIMIT ?").all(limit) as unknown as Sale[];
 }
 
+export interface SaleQuery {
+  brandIds: string[];
+  q?: string;
+  states?: string[];
+  page: number;
+  size: number;
+  order: "newest" | "oldest";
+}
+
+// One page of sales for the given brands, searchable by order id, product title or brand name.
+export function searchSales(f: SaleQuery): { rows: Sale[]; total: number } {
+  if (!f.brandIds.length) return { rows: [], total: 0 };
+  const where = [`s.brand_id IN (${f.brandIds.map(() => "?").join(",")})`];
+  const args: string[] = [...f.brandIds];
+  if (f.states?.length) {
+    where.push(`s.state IN (${f.states.map(() => "?").join(",")})`);
+    args.push(...f.states);
+  }
+  const q = f.q?.trim();
+  if (q) {
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    where.push("(s.order_id LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\' OR b.name LIKE ? ESCAPE '\\')");
+    args.push(like, like, like);
+  }
+  const from = `FROM sales s LEFT JOIN products p ON p.sku = s.sku LEFT JOIN brands b ON b.id = s.brand_id WHERE ${where.join(" AND ")}`;
+  const total = (db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...args) as { n: number }).n;
+  const rows = db
+    .prepare(`SELECT s.* ${from} ORDER BY s.created_at ${f.order === "oldest" ? "ASC" : "DESC"}, s.id LIMIT ? OFFSET ?`)
+    .all(...args, f.size, (f.page - 1) * f.size) as unknown as Sale[];
+  return { rows, total };
+}
+
 export function openSales(): Sale[] {
   return db
     .prepare(`SELECT * FROM sales WHERE state NOT IN (${TERMINAL.map(() => "?").join(",")}) ORDER BY created_at`)

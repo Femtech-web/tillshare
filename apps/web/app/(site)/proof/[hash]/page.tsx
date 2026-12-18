@@ -105,21 +105,22 @@ export default function Receipt() {
   const storeLeg = val(nr.store_payment_to_brand);
   const customer = val(nr.customer_payment);
   const settled = p.sale.state === "settled";
-  const brandName = sale?.brand.name ?? "The brand";
-  const storeName = sale?.store.name ?? "The store";
+  const brandName = sale?.brand.name ?? "the brand";
+  const storeName = sale?.store.name ?? "the store";
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const item = sale ? `${sale.product.title}${p.sale.qty > 1 ? ` × ${p.sale.qty}` : ""}` : `Item ${p.sale.sku}`;
   const storeCut = BigInt(p.sale.retail_amount) - BigInt(p.sale.brand_amount);
 
   const steps: [string, string][] = settled
     ? [
         [`Customer paid ${ckb(p.sale.retail_amount)}`, log.held_at ? time(log.held_at) : ""],
-        [`${brandName} received ${ckb(p.sale.brand_amount)}`, log.held_at && log.brand_paid_at ? `${ms(log.brand_paid_at - log.held_at)} later` : ""],
-        [`${storeName} collected ${ckb(storeCut)}`, log.brand_paid_at && log.settled_at ? `${ms(log.settled_at - log.brand_paid_at)} after that` : ""],
+        [`${cap(brandName)} received ${ckb(p.sale.brand_amount)}`, log.held_at && log.brand_paid_at ? `${ms(log.brand_paid_at - log.held_at)} later` : ""],
+        [`${cap(storeName)} collected ${ckb(storeCut)}`, log.brand_paid_at && log.settled_at ? `${ms(log.settled_at - log.brand_paid_at)} after that` : ""],
       ]
     : p.sale.state === "refunded"
       ? [
           [`Customer paid ${ckb(p.sale.retail_amount)}; the store held it`, log.held_at ? time(log.held_at) : ""],
-          [`${brandName} couldn't be paid`, ""],
+          [`${cap(brandName)} couldn't be paid`, ""],
           ["The customer's payment was released back to them", log.refunded_at ? time(log.refunded_at) : ""],
         ]
       : [];
@@ -146,11 +147,11 @@ export default function Receipt() {
 
         <p className="mt-6 max-w-[62ch] text-[16px] leading-relaxed text-ink">
           {settled
-            ? `${brandName} was paid its ${ckb(p.sale.brand_amount)} before ${storeName} could collect anything. ${storeName} then collected its ${ckb(storeCut)}.`
+            ? `${cap(brandName)} was paid its ${ckb(p.sale.brand_amount)} before ${storeName} could collect anything. ${cap(storeName)} then collected its ${ckb(storeCut)}.`
             : p.sale.state === "refunded"
-              ? `${brandName} couldn't be paid, so ${storeName} never collected, and the customer's ${ckb(p.sale.retail_amount)} was released back to them.`
+              ? `${cap(brandName)} couldn't be paid, so ${storeName} never collected, and the customer's ${ckb(p.sale.retail_amount)} was released back to them.`
               : p.sale.state === "missed"
-                ? `${brandName} was paid its ${ckb(p.sale.brand_amount)}, but the customer's payment expired before ${storeName} collected. The store bears that loss.`
+                ? `${cap(brandName)} was paid its ${ckb(p.sale.brand_amount)}, but the customer's payment expired before ${storeName} collected. The store bears that loss.`
                 : p.sale.state === "expired"
                   ? "Nobody paid within 15 minutes, so the checkout closed. No money moved."
                   : "This sale is still in progress."}
@@ -173,15 +174,15 @@ export default function Receipt() {
           {customer && settled && <Line k="Network fee, paid by the customer" v={ckbFee(customer.fee)} />}
           <Line k={`To ${brandName}, paid first`} v={settled || p.sale.state === "missed" ? ckb(p.sale.brand_amount) : `${ckb(0)} (not paid)`} strong />
           <Line k={`To ${storeName}, collected after`} v={settled ? ckb(storeCut) : ckb(0)} />
-          {storeLeg && settled && <Line k={`${storeName}'s fee to pay the brand`} v={`−${ckbFee(storeLeg.fee)}`} />}
+          {storeLeg && settled && <Line k={`${cap(storeName)}'s fee to pay the brand`} v={`−${ckbFee(storeLeg.fee)}`} />}
         </dl>
 
         <h2 className="mt-10 text-[17px] font-medium text-forest">How you can be sure</h2>
         <ul className="mt-2 divide-y divide-line">
-          <Check ok={iv.brand_invoice.signature_valid && !!iv.brand_invoice.payee_is_brand} title={`${brandName} agreed to this exact sale`}>
+          <Check ok={iv.brand_invoice.signature_valid && !!iv.brand_invoice.payee_is_brand} title={`${cap(brandName)} agreed to this exact sale`}>
             The brand signed the price, its share and the order before anything was paid.
           </Check>
-          <Check ok={iv.brand_invoice.payment_hash === iv.retailer_invoice.payment_hash} title={`${storeName} couldn't collect without paying the brand first`}>
+          <Check ok={iv.brand_invoice.payment_hash === iv.retailer_invoice.payment_hash} title={`${cap(storeName)} couldn't collect without paying the brand first`}>
             The store&apos;s payment request is locked to the brand&apos;s. Only the brand can unlock it, and only after being paid.
           </Check>
           <Check ok={iv.preimage ? !!browserCheck : null} title={iv.preimage ? "The brand's payment went through" : "The brand was never paid, so the store couldn't collect"}>

@@ -58,7 +58,7 @@ Snapshot [`20261218T203140Z`](docs/results/testnet/20261218T203140Z), read from 
 | Automated tests | **32** passing |
 <!-- measured:end -->
 
-### Check it yourself in 90 seconds
+### Check it yourself
 
 1. **Open [Set up a test brand](https://tillshare-two.vercel.app/pilot)**, with no wallet and no sign-up:
    1. create a brand and list a product;
@@ -74,7 +74,7 @@ Snapshot [`20261218T203140Z`](docs/results/testnet/20261218T203140Z), read from 
    python3 scripts/verify/verify.py --tamper
    ```
 
-   It prints one line per claim, labelled by what it rests on: public CKB data, signed Fiber artifacts, our nodes' reports, or what we state. It then shows that a falsified copy of the evidence fails.
+   The first Rust build takes a few minutes; after that, a run takes about 5 seconds against the public testnet RPC. It prints one line per claim, labelled by what it rests on: public CKB data, signed Fiber artifacts, our nodes' reports, or what we state. It then shows that a falsified copy of the evidence fails.
 
 ## For the judges
 

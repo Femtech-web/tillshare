@@ -1,30 +1,39 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f4efe6;
-  --color-paper-2: #ebe4d7;
-  --color-card: #fbf8f2;
-  --color-ink: #1b1915;
-  --color-ink-2: #4b463d;
-  --color-muted: #8a8174;
-  --color-line: #d9cfbf;
-  --color-clay: #a4472b;
-  --color-clay-2: #e8c8b5;
-  --color-moss: #2f5b44;
-  --color-moss-2: #d6e2d2;
-  --color-amber: #a8741f;
-  --color-amber-2: #f0dfbd;
-  --color-brick: #96392f;
-  --color-brick-2: #efd2cc;
+  --color-forest: #0d2a1f;
+  --color-forest-2: #143628;
+  --color-forest-3: #1d4634;
+  --color-ivory: #f5f0e6;
+  --color-ivory-2: #ebe4d5;
+  --color-card: #fbf8f1;
+  --color-citron: #d6f35b;
+  --color-citron-2: #edf9b8;
+  --color-ink: #11160f;
+  --color-ink-2: #3d433a;
+  --color-muted: #646a60;
+  --color-line: #d9d1c0;
+  --color-amber: #9a6410;
+  --color-amber-2: #f4e3bd;
+  --color-brick: #a3391f;
+  --color-brick-2: #f3d5cb;
+  --color-moss: #1f5a3e;
+  --color-moss-2: #d5e8d6;
 
-  --font-serif: var(--font-instrument), "Times New Roman", serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument), Georgia, serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
   --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
   @keyframes pulse-dot {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.35; }
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
   }
 }
 
@@ -34,7 +43,7 @@
 
 body {
   overflow-x: clip;
-  background: var(--color-paper);
+  background: var(--color-ivory);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -42,14 +51,31 @@ body {
 }
 
 ::selection {
-  background: var(--color-clay-2);
+  background: var(--color-citron);
+  color: var(--color-forest);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-forest);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.on-dark :focus-visible {
+  outline-color: var(--color-citron);
 }
 
 .display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+}
+
+.accent {
   font-family: var(--font-serif);
+  font-style: italic;
   font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 0.95;
+  letter-spacing: -0.01em;
 }
 
 .eyebrow {
@@ -57,16 +83,14 @@ body {
   font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--color-muted);
 }
 
 .hairline {
   border-color: var(--color-line);
 }
 
-.grain {
-  background-image: radial-gradient(rgba(27, 25, 21, 0.045) 1px, transparent 1px);
-  background-size: 3px 3px;
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 .link-underline {
@@ -80,19 +104,29 @@ body {
   background-size: 100% 1px;
 }
 
+/* The hang-tag motif: a rounded tag with a punched hole on the left. */
+.tag {
+  position: relative;
+  border-radius: 10px 14px 14px 10px;
+  clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%);
+}
+.tag::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 999px;
+  background: var(--tag-hole, var(--color-ivory));
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-.receipt {
-  --tooth: 9px;
-  -webkit-mask:
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x,
-    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth) 51% repeat-x;
-  mask:
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x,
-    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth) 51% repeat-x;
 }

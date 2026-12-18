@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { API, api } from "@/lib/api";
 import { ckb, ms, short } from "@/lib/format";
 import { Hash, StatePill, Tier } from "@/components/ui";
+import { SiteNav } from "@/components/site-nav";
 
 interface ProofDoc {
   network: string;
@@ -31,7 +32,7 @@ interface ProofDoc {
 function Row({ ok, label, children }: { ok: boolean | null; label: string; children?: React.ReactNode }) {
   return (
     <li className="grid grid-cols-[22px_1fr] gap-3 py-3">
-      <span className={`mt-0.5 grid h-5 w-5 place-items-center rounded-full text-[11px] ${ok === null ? "bg-paper-2 text-muted" : ok ? "bg-moss text-paper" : "bg-brick text-paper"}`}>
+      <span className={`mt-0.5 grid h-5 w-5 place-items-center rounded-full text-[11px] ${ok === null ? "bg-ivory-2 text-muted" : ok ? "bg-moss text-ivory" : "bg-brick text-ivory"}`}>
         {ok === null ? "·" : ok ? "✓" : "✕"}
       </span>
       <div>
@@ -64,7 +65,13 @@ export default function SaleProof() {
     });
   }, [p]);
 
-  if (!p) return <div className="mx-auto max-w-[980px] px-5 pt-20 text-muted md:px-8">{err ?? "Gathering evidence from the nodes…"}</div>;
+  if (!p)
+    return (
+      <>
+        <SiteNav />
+        <div className="mx-auto max-w-[980px] px-5 pt-20 text-ink-2 md:px-8">{err ?? "Gathering evidence from the nodes…"}</div>
+      </>
+    );
 
   const iv = p.independently_verifiable;
   const nr = p.node_reported;
@@ -75,12 +82,14 @@ export default function SaleProof() {
   const settled = p.sale.state === "settled";
 
   return (
-    <section className="mx-auto max-w-[980px] px-5 pt-12 md:px-8">
-      <Link href="/proof" className="text-[13px] text-muted hover:text-ink">← All evidence</Link>
+    <>
+    <SiteNav />
+    <section className="mx-auto max-w-[980px] px-5 pb-24 pt-12 md:px-8">
+      <Link href="/proof" className="text-[13px] text-ink-2 hover:text-forest">← All evidence</Link>
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Sale proof · {p.network}</p>
-          <h1 className="display mt-3 text-[48px] md:text-[64px]">Order {p.sale.order}</h1>
+          <p className="eyebrow text-moss">Sale proof · {p.network}</p>
+          <h1 className="display mt-3 text-[40px] text-forest md:text-[60px]">Order {p.sale.order}</h1>
         </div>
         <StatePill state={p.sale.state} />
       </div>
@@ -89,14 +98,16 @@ export default function SaleProof() {
           ? `The customer paid ${ckb(p.sale.retail_amount)}. The brand received ${ckb(p.sale.brand_amount)} first, and the store could only collect with the secret the brand's node released.`
           : p.sale.state === "refunded"
             ? `The brand could not be paid, so the store never obtained the secret and the customer's ${ckb(p.sale.retail_amount)} was released. ${p.sale.failure ?? ""}`
-            : `This sale is ${p.sale.state.replace("_", " ")}.`}
+            : p.sale.state === "missed"
+              ? `The brand was paid its ${ckb(p.sale.brand_amount)}, but the customer's payment expired before the store collected. The store bears that loss. ${p.sale.failure ?? ""}`
+              : `This sale is ${p.sale.state.replace("_", " ")}.`}
       </p>
       <div className="mt-2">
         <Hash value={p.sale.payment_hash} head={18} tail={12} />
       </div>
 
-      <div className="mt-12 rounded-[10px] border hairline bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline px-6 py-4">
+      <div className="mt-12 rounded-[16px] border border-line bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
           <p className="text-[15px]">Checks you can repeat without trusting us</p>
           <Tier kind="verifiable" />
         </div>
@@ -124,14 +135,14 @@ export default function SaleProof() {
             )}
           </Row>
         </ul>
-        <p className="border-t hairline px-6 py-3 text-[12px] text-muted">
+        <p className="border-t border-line px-6 py-3 text-[12px] text-muted">
           Signatures were checked by an uninvolved node ({iv.verifier_node}) with fnn&apos;s own invoice parser. To check them yourself, call{" "}
           <span className="font-mono">parse_invoice</span> on the two invoices below from any Fiber node.
         </p>
       </div>
 
-      <div className="mt-8 rounded-[10px] border hairline bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline px-6 py-4">
+      <div className="mt-8 rounded-[16px] border border-line bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
           <p className="text-[15px]">What each node reports right now</p>
           <Tier kind="node" />
         </div>
@@ -157,8 +168,8 @@ export default function SaleProof() {
         </ul>
       </div>
 
-      <div className="mt-8 rounded-[10px] border hairline bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline px-6 py-4">
+      <div className="mt-8 rounded-[16px] border border-line bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
           <p className="text-[15px]">Tillshare&apos;s settlement log</p>
           <Tier kind="log" />
         </div>
@@ -176,7 +187,7 @@ export default function SaleProof() {
           ))}
         </ol>
         {settledEvent && p.tillshare_log.brand_paid_at && (
-          <p className="border-t hairline px-6 py-3 text-[12px] text-muted">
+          <p className="border-t border-line px-6 py-3 text-[12px] text-muted">
             Brand paid {ms(p.tillshare_log.brand_paid_at - (p.tillshare_log.held_at ?? p.tillshare_log.brand_paid_at))} after the hold; the store settled{" "}
             {ms(settledEvent - p.tillshare_log.brand_paid_at)} after that.
           </p>
@@ -190,15 +201,16 @@ export default function SaleProof() {
             ["Store invoice", p.artifacts.retailer_invoice],
           ] as const
         ).map(([l, v]) => (
-          <div key={l} className="rounded-[10px] border hairline p-4">
+          <div key={l} className="rounded-[16px] border border-line p-4">
             <p className="text-[13px] text-muted">{l}</p>
             <p className="mt-2 break-all font-mono text-[11px] leading-relaxed">{v}</p>
           </div>
         ))}
       </div>
-      <a href={`${API}/api/proof/${hash}`} target="_blank" rel="noreferrer" className="mt-6 inline-block text-[14px] text-clay underline underline-offset-4">
+      <a href={`${API}/api/proof/${hash}`} target="_blank" rel="noreferrer" className="mt-6 inline-block text-[14px] text-forest underline underline-offset-4">
         Download the full proof as JSON
       </a>
     </section>
+    </>
   );
 }

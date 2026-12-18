@@ -36,4 +36,5 @@ export const STATE_COPY: Record<string, { label: string; tone: "neutral" | "pend
   refunded: { label: "Refunded", tone: "bad" },
   expired: { label: "Expired", tone: "neutral" },
   blocked: { label: "Blocked", tone: "bad" },
+  missed: { label: "Store missed collection", tone: "bad" },
 };

@@ -1,19 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { Wordmark } from "./brand-mark";
 
 const LINKS = [
-  { href: "/shop", label: "Shop" },
-  { href: "/store", label: "Store" },
-  { href: "/brands/brand-a", label: "Brands" },
+  { href: "/#how", label: "How it works" },
+  { href: "/#retailers", label: "For stores" },
   { href: "/proof", label: "Proof" },
+  { href: "/shop", label: "Live purchase" },
 ];
 
-export function SiteNav() {
-  const path = usePathname();
+export function SiteNav({ dark = false }: { dark?: boolean }) {
   const [net, setNet] = useState<{ ok: boolean; network?: string } | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -24,48 +23,48 @@ export function SiteNav() {
         .then((r) => alive && setNet(r))
         .catch(() => alive && setNet({ ok: false }));
     check();
-    const t = setInterval(check, 20_000);
+    const t = setInterval(check, 30_000);
     return () => {
       alive = false;
       clearInterval(t);
     };
   }, []);
 
+  const text = dark ? "text-ivory" : "text-forest";
   return (
-    <header className="sticky top-0 z-40 border-b hairline bg-paper/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between px-5 md:px-8">
-        <Link href="/" className="flex items-baseline gap-2" onClick={() => setOpen(false)}>
-          <span className="display text-[28px] leading-none">Tillshare</span>
+    <header className={`${dark ? "on-dark absolute inset-x-0 top-0 z-40" : "sticky top-0 z-40 border-b hairline bg-ivory/90 backdrop-blur-md"}`}>
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-5 md:px-8">
+        <Link href="/" aria-label="Tillshare home" onClick={() => setOpen(false)}>
+          <Wordmark tone={dark ? "ivory" : "forest"} />
         </Link>
-        <nav className="hidden items-center gap-9 md:flex">
+        <nav className="hidden items-center gap-8 lg:flex" aria-label="Main">
           {LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className={`text-[14px] transition-colors ${path?.startsWith(l.href.split("/").slice(0, 2).join("/")) ? "text-ink" : "text-ink-2 hover:text-ink"}`}
-            >
+            <Link key={l.href} href={l.href} className={`text-[14px] ${dark ? "text-ivory/75 hover:text-ivory" : "text-ink-2 hover:text-ink"}`}>
               {l.label}
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-4">
-          <span className="hidden items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-muted sm:flex" title="Live status of the Tillshare settlement service">
-            <span className={`h-1.5 w-1.5 rounded-full ${net === null ? "bg-line" : net.ok ? "bg-moss animate-pulse-dot" : "bg-brick"}`} />
+        <div className="flex items-center gap-3">
+          <span className={`hidden items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] md:flex ${dark ? "text-ivory/70" : "text-muted"}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${net === null ? "bg-line" : net.ok ? "bg-citron animate-pulse-dot" : "bg-brick"}`} />
             {net === null ? "checking" : net.ok ? `${net.network} live` : "offline"}
           </span>
-          <Link href="/shop" className="hidden rounded-full bg-ink px-4 py-2 text-[13px] text-paper transition hover:bg-clay sm:inline-block">
-            Make a protected purchase
+          <Link href="/store" className={`hidden rounded-full px-4 py-2 text-[13px] sm:inline-block ${dark ? "text-ivory hover:bg-ivory/10" : "text-forest hover:bg-ivory-2"}`}>
+            Open the app
           </Link>
-          <button className="md:hidden" aria-label="Menu" onClick={() => setOpen((v) => !v)}>
-            <span className="block h-px w-6 bg-ink" />
-            <span className="mt-1.5 block h-px w-6 bg-ink" />
+          <Link href="/pilot" className="rounded-full bg-citron px-4 py-2 text-[13px] font-medium text-forest transition hover:brightness-95">
+            Set up your brand
+          </Link>
+          <button className="ml-1 lg:hidden" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            <span className={`block h-px w-6 ${dark ? "bg-ivory" : "bg-forest"}`} />
+            <span className={`mt-1.5 block h-px w-6 ${dark ? "bg-ivory" : "bg-forest"}`} />
           </button>
         </div>
       </div>
       {open && (
-        <nav className="border-t hairline px-5 pb-5 md:hidden">
-          {LINKS.map((l) => (
-            <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="block border-b hairline py-4 text-lg">
+        <nav className={`border-t px-5 pb-5 lg:hidden ${dark ? "border-ivory/15 bg-forest" : "hairline bg-ivory"}`}>
+          {[...LINKS, { href: "/store", label: "Open the app" }].map((l) => (
+            <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className={`block border-b py-4 text-lg ${dark ? "border-ivory/15 text-ivory" : "hairline"} ${text}`}>
               {l.label}
             </Link>
           ))}

@@ -35,7 +35,7 @@ Consignment runs on trust in the till. A maker leaves stock in a shop; the shop 
 
 Each finding links to its data and to the check that re-reads it.
 
-1. **The brand is paid before the store collects, on every completed sale.** On testnet the brand's own node reports `Paid` for every completed sale. The ledger reads each price and share from the store's and the brand's node and compares them with Tillshare's records: every one matches. [Live proof](https://tillshare-two.vercel.app/proof) · [snapshot](docs/results/testnet/20261218T203140Z) · [how it's read](services/settlement/src/orchestrator/ledger.ts)
+1. **The brand is paid before the store collects, on every completed sale.** On testnet the brand's own node reports `Paid` for every completed sale. The ledger reads each price and share from the store's and the brand's node and compares them with Tillshare's records: every one matches. [Live proof](https://tillshare-two.vercel.app/proof) · [snapshot](docs/results/testnet/20261218T223330Z) · [how it's read](services/settlement/src/orchestrator/ledger.ts)
 2. **A complete sale, checked without trusting us.** Four new nodes, three new channels, one sale, one supplier payment and one checkout that fails on purpose, then the channels close. The closing transactions on CKB show each party's exact gain or cost, and those match the signed invoices to the shannon. [The batch, step by step](#one-sale-checked-on-chain) · [`scripts/verify/verify.py`](scripts/verify/verify.py)
 3. **Failures end safely.** Five tampered checkouts were refused before payment. A brand that fails after the customer pays leads to a refund, confirmed by the store's node about 1.2 s after the sale started. An offline brand is refused before payment while other brands keep selling. [Scenarios](https://tillshare-two.vercel.app/proof#scenarios)
 4. **A brand holding back its secret doesn't put the customer at risk.** On the live testnet nodes a brand received the store's payment, held its secret for 16.5 minutes and went offline. It then released the secret while disconnected. The customer's payment stayed held throughout, and the store collected once the brand reconnected. [Log](docs/results/testnet/experiments/hold-expiry-20261218.jsonl) · [script](scripts/experiments/hold-expiry.ts)
@@ -45,19 +45,19 @@ Each finding links to its data and to the check that re-reads it.
 ### Measured
 
 <!-- measured:start (written by scripts/evidence/readme.py; do not edit by hand) -->
-Snapshot [`20261218T203140Z`](docs/results/testnet/20261218T203140Z), read from the live service; the [Proof page](https://tillshare-two.vercel.app/proof) shows today's figures.
+Snapshot [`20261218T223330Z`](docs/results/testnet/20261218T223330Z), read from the live service; the [Proof page](https://tillshare-two.vercel.app/proof) shows today's figures.
 
 | What | Measured |
 |---|---|
-| Sales completed on testnet, brand confirmed `Paid` on its own node | **44 of 44** |
-| Store invoices `Paid` on the store's node · prices matching Tillshare's records · brand shares matching the brand's signed invoice | **44 · 44 · 44** of 44 |
-| Item prices · paid to brands · kept by stores after fees | 582.00 CKB · 431.00 CKB · 150.57 CKB |
-| Fees: customers (on top of the price) · stores (to pay brands) | 0.582 CKB · 0.431 CKB |
-| From the customer's payment being held to the brand paid · to the sale complete (median) | **332 ms · 661 ms** (95th percentile 1027 ms) |
-| Refunded, each only after the store's node confirmed the release · expired unpaid | 6 · 7 |
+| Sales completed on testnet, brand confirmed `Paid` on its own node | **62 of 62** |
+| Store invoices `Paid` on the store's node · prices matching Tillshare's records · brand shares matching the brand's signed invoice | **62 · 62 · 62** of 62 |
+| Item prices · paid to brands · kept by stores after fees | 775.00 CKB · 569.00 CKB · 205.43 CKB |
+| Fees: customers (on top of the price) · stores (to pay brands) | 0.775 CKB · 0.569 CKB |
+| From the customer's payment being held to the brand paid · to the sale complete (median) | **319 ms · 633 ms** (95th percentile 1025 ms) |
+| Refunded, each only after the store's node confirmed the release · expired unpaid | 6 · 9 |
 | Scenarios passing on their latest run · earlier failed runs kept | **6 of 6** · 6 |
 | Fresh-channel batch, re-checked from public CKB data and signed invoices | **31 of 31** checks pass, including the self-test: 3 checks fail on a falsified copy |
-| Automated tests | **32** passing |
+| Automated tests | **39** passing |
 <!-- measured:end -->
 
 ### Check it yourself
@@ -85,7 +85,7 @@ Snapshot [`20261218T203140Z`](docs/results/testnet/20261218T203140Z), read from 
 | **Completeness** | A working product on testnet. [Pilot onboarding](https://tillshare-two.vercel.app/pilot) runs create brand → list product → consign → sell → see it in both workspaces. Also: [store](https://tillshare-two.vercel.app/store) and [brand](https://tillshare-two.vercel.app/brands/brand-a) workspaces with balances, sales history, statements and invites; supplier payment and restock; [checkout](https://tillshare-two.vercel.app/shop) with live status and a receipt. |
 | **User experience** | No crypto words on the main path: "paid first", "held", "refunded", each with what happens next. Details stay one click away: receipts, signatures and node reports. Works on phones. |
 | **Relevance to Fiber** | Built on hold invoices that share one payment hash across two payments. Also uses invoice signatures as authorization, `tlc_expiry_limit`, payment reconciliation from the node, multi-hop routing for the supplier, and cooperative closes for public reconciliation. See [every Fiber feature it uses](#every-fiber-feature-it-uses). |
-| **Technical soundness** | 32 tests, including fault injection. Refunds only on confirmed release. A [hold-expiry experiment](#checked-and-attacked) on live nodes. A [verifier](scripts/verify/verify.py) over public data that is shown to fail on tampered input. |
+| **Technical soundness** | 39 tests, including fault injection. Refunds only on confirmed release. A [hold-expiry experiment](#checked-and-attacked) on live nodes. A [verifier](scripts/verify/verify.py) over public data that is shown to fail on tampered input. |
 | **Market viability** | A documented problem: [Made Cleveland](https://www.news5cleveland.com/news/local-news/former-cleveland-heights-consignment-shop-vendors-say-owner-hasnt-paid-them-in-months) vendors owed up to $1,296.97 each, and brands owed over $10,000 when [Neighborhood Goods](https://www.modernretail.co/operations/as-neighborhood-goods-shuts-down-brands-await-final-payments/) closed. Also a fair [Stripe Connect comparison](docs/research/customer-discovery.md#6-why-a-store-would-say-yes-and-what-it-costs) and a [first-ten-stores plan](#go-to-market). We say plainly that it hasn't been validated with real shops. |
 | **Documentation** | This README, [how to check every number](docs/verify.md), [live-node test report](docs/results/testnet/experiments/README.md), [security self-review](docs/security-review.md), [readiness and integration contract](docs/readiness.md), [returns design](docs/design/returns.md), [operations](docs/operations.md), [customer discovery](docs/research/customer-discovery.md), and raw evidence in [`docs/results`](docs/results). |
 | **Usefulness** | It removes the money a shop owes its makers, rather than tracking it. Each sale also becomes two or three Fiber payments between businesses that trade again and again. |
@@ -192,16 +192,18 @@ if (p.status === "Failed") {
 
 ## Checked and attacked
 
-- **32 automated tests** (`pnpm test`):
+- **39 automated tests** (`pnpm test`):
   - checkout verification against substituted, altered, expired, replayed and untrusted-key invoices, and store invoices that would expire too soon;
   - the sale state machine (a refund is impossible once the brand is paid);
   - engine fault injection: ambiguous send errors, an unreachable node, refunds only after release, a late brand success, missed collection, the last unit racing, an orphaned reservation, and the brand payment bounded by the hold;
   - ledger cross-checks that can fail;
+  - supplier payments: two at once can't overspend, the fee cap is reserved, an invoice is never paid or restocked twice, and an unclear send is settled from the node;
+  - statement exports that can't run as spreadsheet formulas;
   - paginated sales search.
 - **A wrong prediction, corrected by experiment.** Reading the fnn source, we expected a store invoice expiring after 15 minutes to cut a customer's hold short. The experiment on the live nodes showed it doesn't: once the invoice has received the payment, fnn ignores that timeout ("When invoice is marked as received, we ignore the hold TLC timeout"). Store invoices now last 24 hours anyway, with unpaid checkouts cancelled at 15 minutes, so safety doesn't rest on that special case.
 - **A figure that couldn't fail, replaced.** An earlier "prices equal brand shares plus margin" line was true by construction, because the margin was derived from it. It now compares Tillshare's records with the store's and the brand's own invoices.
 - **The verifier is tested against itself.** `--tamper` changes the brand's share in a copy of the evidence and confirms the checks fail. `--corrupted docs/results/testnet/batch/corrupted` rejects all seven deliberately corrupted bundles, each by the check it targets.
-- **A self-review, not an audit.** Each risk area (shared secret, expiry, replay, races, duplicates, crashes, refunds, liquidity, operator actions) is listed with what stops it and the evidence: [`docs/security-review.md`](docs/security-review.md).
+- **A self-review, not an audit.** Each risk area (shared secret, expiry, replay, races, duplicates, crashes, refunds, liquidity, supplier payments, exports, operator actions) is listed with what stops it and the evidence: [`docs/security-review.md`](docs/security-review.md).
 
 ## What you still trust
 
@@ -251,7 +253,7 @@ We have researched the problem from public reports and shop terms. **We haven't 
 
 ```bash
 pnpm install
-pnpm test                              # 32 tests
+pnpm test                              # 39 tests
 pnpm dev:api                           # settlement service; needs Fiber nodes, see docs/operations.md
 pnpm dev:web                           # NEXT_PUBLIC_API_URL=http://localhost:8787
 python3 scripts/evidence/readme.py     # rewrite this README's measured sections from docs/results

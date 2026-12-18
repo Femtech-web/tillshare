@@ -30,6 +30,9 @@ This is our own review, not a professional audit. Each area lists what could go 
 | Liquidity exhaustion | The customer pays, then the store can't pay the brand | Capacity and route are checked before the customer pays; open checkouts reserve capacity | Wallet capacity checks; testnet scenarios |
 | Misleading summaries | Figures that look checked but can't fail | F1; independent batch figures computed from public data | `verify.py`, `--corrupted` |
 | Evidence tampering | An edited bundle passes | 7 corrupted bundles, each rejected by the check it targets | `verify.py --corrupted docs/results/testnet/batch/corrupted` |
+| Supplier payments from shared pilot funds | Two payments spend the same proceeds; a fee overdraws the balance; an invoice is paid or restocked twice | The amount plus a fee cap (0.5% + 0.01 CKB) is reserved in one database transaction before sending, and the cap is passed to fnn. One payment per invoice hash; an unclear send is settled from the node's record; the restock is claimed once, when the node reports success | `upstream.test.ts` (6 tests); `scripts/deploy/supplier-check.py` on the live service |
+| Statement exports | A brand name or note runs as a spreadsheet formula | Text cells starting with `=`, `+`, `-`, `@`, tab or carriage return are written with a leading `'` | `csv.test.ts` |
+| Sessions and operator access | A forged workspace session; a guessed admin token | Sessions are HMAC-signed with expiry. The API refuses to start on Fly without `SESSION_SECRET`. The admin token is compared in constant time | API code; 401/403 checks on the live service |
 | Operator actions | Visitors disrupt others; unauthorized withdrawals | Fault scenarios and the steward need the admin token. Withdrawing an authorization is limited to the operator or the pilot brand's owner. Rate limits per address | API code; 403 on operator scenarios for visitors |
 
 ## Open

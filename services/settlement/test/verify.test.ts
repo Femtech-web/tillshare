@@ -13,7 +13,7 @@ const HOLD = 40_200_000;
 
 const terms: SaleTerms = { v: 1, order: "TS-TEST01", sku: "HAL-CUP-01", qty: 1, unit: "0x47868c00", retail: "0x47868c00", retailer: STORE, asset: "CKB" };
 
-function inv(o: { payee: string; amount: bigint; hash?: string; description?: string; holdMs?: number; ts?: number; udt?: boolean }): CkbInvoice {
+function inv(o: { payee: string; amount: bigint; hash?: string; description?: string; holdMs?: number; ts?: number; udt?: boolean; expirySec?: number }): CkbInvoice {
   return {
     currency: "Fibt",
     amount: `0x${o.amount.toString(16)}`,
@@ -22,7 +22,7 @@ function inv(o: { payee: string; amount: bigint; hash?: string; description?: st
       payment_hash: (o.hash ?? HASH) as `0x${string}`,
       attrs: [
         ...(o.description ? [{ description: o.description }] : []),
-        { expiry_time: "0x384" },
+        { expiry_time: `0x${(o.expirySec ?? 86_400).toString(16)}` },
         { final_htlc_minimum_expiry_delta: `0x${(o.holdMs ?? HOLD).toString(16)}` },
         { hash_algorithm: "sha256" },
         { payee_public_key: o.payee },
@@ -33,8 +33,8 @@ function inv(o: { payee: string; amount: bigint; hash?: string; description?: st
 }
 
 const genuine = () => ({
-  brandInvoice: inv({ payee: BRAND, amount: 900_000_000n, description: encodeTerms(terms), holdMs: 9_600_000 }),
-  retailerInvoice: inv({ payee: STORE, amount: 1_200_000_000n }),
+  brandInvoice: inv({ payee: BRAND, amount: 900_000_000n, description: encodeTerms(terms), holdMs: 9_600_000, expirySec: 900 }),
+  retailerInvoice: inv({ payee: STORE, amount: 1_200_000_000n, expirySec: 86_400 }),
   trustedBrands: [{ id: "brand-a", name: "Halden Ceramics", pubkey: BRAND }],
   brandStatus: "Open" as const,
   now: NOW,
@@ -85,6 +85,11 @@ test("expired authorization is refused", () => {
 
 test("store hold window too short to pay the brand safely is refused", () => {
   const v = verifyCheckout({ ...genuine(), retailerInvoice: inv({ payee: STORE, amount: 1_200_000_000n, holdMs: 3 * 3_600_000 }) });
+  assert.deepEqual(failed(v), ["hold-window"]);
+});
+
+test("a store invoice that expires before the brand could be paid safely is refused", () => {
+  const v = verifyCheckout({ ...genuine(), retailerInvoice: inv({ payee: STORE, amount: 1_200_000_000n, expirySec: 900 }) });
   assert.deepEqual(failed(v), ["hold-window"]);
 });
 

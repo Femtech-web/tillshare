@@ -31,7 +31,7 @@ export interface Verdict {
   terms?: ReturnType<typeof decodeTerms>;
 }
 
-const expiresAt = (inv: CkbInvoice) => Number(big(inv.data.timestamp)) + Number(big(attrs(inv).expiry_time ?? "0xe10")) * 1000;
+export const expiresAt = (inv: CkbInvoice) => Number(big(inv.data.timestamp)) + Number(big(attrs(inv).expiry_time ?? "0xe10")) * 1000;
 
 export function verifyCheckout(input: CheckInput): Verdict {
   const checks: Check[] = [];
@@ -78,7 +78,8 @@ export function verifyCheckout(input: CheckInput): Verdict {
   const storeLive = expiresAt(r) > input.now + 60_000;
   add("expiry", "Authorization still valid", brandLive && storeLive,
     brandLive && storeLive ? `Valid for ${Math.round((Math.min(expiresAt(b), expiresAt(r)) - input.now) / 60_000)} more minutes` : "The authorization or store invoice has expired");
-  const hold = Number(big(ra.final_htlc_minimum_expiry_delta));
+  // The store holds the payment only until the earlier of the TLC deadline and its own invoice's expiry.
+  const hold = Math.min(Number(big(ra.final_htlc_minimum_expiry_delta)), expiresAt(r) - input.now);
   add("hold-window", "Store can always settle safely", hold >= input.minRetailerHoldMs,
     hold >= input.minRetailerHoldMs ? "The store's hold window leaves time to pay the brand and settle on-chain if needed" : "The store's hold window is too short to pay the brand safely");
   add("unused", "Not already sold", input.brandStatus === "Open",

@@ -4,6 +4,7 @@ import { big, FiberNode, FiberRpcError, type Hex, type Payment } from "../fiber/
 import type { BrandAuthority } from "../brand/authority.js";
 import { productBySku } from "../domain/catalog.js";
 import { getSale, insertSale, openSales, type Sale, transition } from "../domain/sale.js";
+import { expiresAt } from "../domain/verify.js";
 import { db, kvGet, kvSet, logEvent, now } from "../store/db.js";
 
 const sha256 = (h: Hex) => `0x${createHash("sha256").update(Buffer.from(h.slice(2), "hex")).digest("hex")}`;
@@ -44,7 +45,7 @@ export class SettlementEngine {
         amount: big(auth.terms.retail),
         paymentHash: auth.paymentHash,
         description: JSON.stringify({ order: auth.terms.order, sku, qty }),
-        expirySeconds: config.checkoutTtlSeconds,
+        expirySeconds: config.storeInvoiceExpirySeconds,
         finalExpiryDeltaMs: retailerFinalExpiryMs,
       });
       return insertSale({
@@ -164,7 +165,9 @@ export class SettlementEngine {
   private async onHeld(s: Sale) {
     const brand = this.brands.get(s.brand_id)!;
     const expiry = s.incoming_expiry ?? Number(big((await this.incomingTlc(s.payment_hash))?.expiry));
-    const limit = (expiry || 0) - now() - config.safetyMarginMs;
+    // fnn releases a held payment at the earlier of its TLC expiry and the store invoice's expiry.
+    const invoiceEnds = expiresAt((await this.retailer.getInvoice(s.payment_hash as Hex)).invoice);
+    const limit = Math.min(expiry || 0, invoiceEnds) - now() - config.safetyMarginMs;
     const needed = config.brandFinalExpiryMs + config.hubExpiryDeltaMs;
     if (!expiry || limit < needed) {
       return transition(s, "refunding", { failure: "Customer payment expires too soon to pay the brand safely" });

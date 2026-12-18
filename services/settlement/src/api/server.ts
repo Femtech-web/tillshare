@@ -18,7 +18,7 @@ import {
 import { getSale, getSaleByHash, listSales, saleEvents, searchSales, TERMINAL, type SaleState } from "../domain/sale.js";
 import { storeCapacity } from "../orchestrator/liquidity.js";
 import type { SettlementEngine } from "../orchestrator/engine.js";
-import { ledgerRows, ledgerTotals } from "../orchestrator/ledger.js";
+import { ledgerChecks, ledgerRows, ledgerTotals } from "../orchestrator/ledger.js";
 import { runningScenario, SCENARIOS, startScenario, type ScenarioKind } from "../orchestrator/scenarios.js";
 import type { StewardRun } from "../orchestrator/steward.js";
 import { db, kvGet, logEvent, now } from "../store/db.js";
@@ -564,6 +564,8 @@ async function metrics(d: Deps) {
       sales_paid_by_external_wallets: totals.external_payers,
       brand_node_paid_confirmations: totals.brand_paid_confirmed,
     },
+    // Record-versus-node cross-checks; each count should equal the number of settled sales.
+    checks: ledgerChecks(),
     // Back-compatible fields for older clients.
     volume: totals.volume,
     brand_payouts: totals.brand_receipts,

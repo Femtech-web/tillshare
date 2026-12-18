@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS ledger (
 for (const sql of [
   "ALTER TABLE sales ADD COLUMN access_token TEXT",
   "ALTER TABLE sales ADD COLUMN brand_ref TEXT",
+  "ALTER TABLE ledger ADD COLUMN store_invoice_status TEXT",
 ]) {
   try {
     db.exec(sql);

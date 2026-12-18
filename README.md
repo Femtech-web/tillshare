@@ -184,7 +184,7 @@ Safety rules the engine enforces:
 
 ```bash
 pnpm install
-pnpm test                       # 29 tests: verification, state machine, engine fault injection, sales search
+pnpm test                       # 32 tests: verification, state machine, engine fault injection, ledger cross-checks, sales search
 pnpm dev:api                    # TILLSHARE_NETWORK=devnet|testnet, FNN_RPC_<ROLE>=http://...
 pnpm dev:web                    # NEXT_PUBLIC_API_URL=http://localhost:8787
 ```
@@ -208,6 +208,7 @@ Deployment:
 - A node can hold an incoming payment for hash H on its own hold invoice while sending an outgoing payment with the same H, and settles the held one only when asked.
 - After a failed payment, a node's route finder caps that route below the failed amount for about 30 minutes, and the cap survives restarts.
 - A removed inbound TLC stays in `pending_tlcs` as `RemoveAckConfirmed` until the channel's next commitment.
+- A node holds a payment to a hold invoice only until the earlier of the payment's TLC expiry and the invoice's own expiry (`hold_expire_at`). The store invoice must therefore outlive the store's payment to the brand. Tillshare gives it a 24-hour expiry and enforces the 15-minute checkout window by cancelling unpaid invoices.
 - A payer's default TLC expiry was about 288 h unless capped with `tlc_expiry_limit`.
 - Nodes did not always redial a peer after a restart; the service keeps every role connected to the hub.
 - A failed `accept_channel` discards the pending request, so the opener must retry.

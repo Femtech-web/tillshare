@@ -32,6 +32,7 @@ interface Metrics {
     sales_paid_by_external_wallets: string;
     brand_node_paid_confirmations: string;
   };
+  checks?: { rows: number; store_invoice_paid: number; price_matches_store_node: number; share_matches_brand_node: number; brand_node_paid: number };
   settled: number;
   store_committed: string;
   turnover: number | null;
@@ -182,8 +183,6 @@ export default function Proof() {
   const latestPassed = latest.filter((r) => r?.status === "passed").length;
   const failures = runs.filter((r) => r.status === "failed" || r.status === "error").length;
   const confirmed = money ? Number(money.brand_node_paid_confirmations) : null;
-  const balanced = money ? BigInt(money.invoice_volume) === BigInt(money.brand_receipts) + BigInt(money.store_gross_margin) : null;
-  const netOk = money ? BigInt(money.store_gross_margin) - BigInt(money.store_routing_fees) === BigInt(money.store_net_margin) : null;
   const channels = (net?.nodes ?? []).flatMap((n) => n.channels ?? []);
   const versions = [...new Set((net?.nodes ?? []).map((n) => n.version).filter(Boolean))];
 
@@ -296,22 +295,24 @@ export default function Proof() {
 
           {money && (
             <ul className="mt-4 space-y-1.5 text-[14px] text-ink">
-              <li>
-                <span aria-hidden className={balanced ? "text-moss" : "text-brick"}>
-                  {balanced ? "✓ " : "✕ "}
-                </span>
-                Item prices ({ckb(money.invoice_volume)}) {balanced ? "equal" : "do not equal"} brand shares plus store margin (
-                {ckb(BigInt(money.brand_receipts) + BigInt(money.store_gross_margin))})
-                {balanced ? ", to the last shannon." : `: a difference of ${ckbFee(BigInt(money.invoice_volume) - BigInt(money.brand_receipts) - BigInt(money.store_gross_margin))}.`}
-              </li>
-              <li>
-                <span aria-hidden className={netOk ? "text-moss" : "text-brick"}>
-                  {netOk ? "✓ " : "✕ "}
-                </span>
-                Net margin {netOk ? "equals" : "does not equal"} margin less the store&apos;s fees, exactly.
-              </li>
+              {m?.checks &&
+                (
+                  [
+                    [m.checks.store_invoice_paid, "store invoices read Paid on the store's own node"],
+                    [m.checks.price_matches_store_node, "prices on the store node's invoices match the price Tillshare recorded"],
+                    [m.checks.share_matches_brand_node, "brand shares on the brand node's signed invoices match the agreed share Tillshare recorded"],
+                  ] as const
+                ).map(([n, label]) => (
+                  <li key={label}>
+                    <span aria-hidden className={n === m.checks!.rows ? "text-moss" : "text-brick"}>
+                      {n === m.checks!.rows ? "✓ " : "✕ "}
+                    </span>
+                    {n} of {m.checks!.rows} {label}.
+                  </li>
+                ))}
               <li className="text-ink-2">
-                Not included: {m?.counts.refunded ?? 0} refunded and {m?.counts.expired ?? 0} expired checkouts, where the store kept nothing.
+                The store&apos;s margin is derived (price less brand share), so it isn&apos;t an independent check. Not included: {m?.counts.refunded ?? 0} refunded and{" "}
+                {m?.counts.expired ?? 0} expired checkouts, where the store kept nothing.
                 {Number(money.sales_paid_by_external_wallets) > 0 ? ` ${money.sales_paid_by_external_wallets} sales were paid from outside wallets; their fees aren't visible to us.` : ""}
               </li>
             </ul>

@@ -33,6 +33,8 @@ Testnet snapshot (API, 18 Dec): 42 sales completed, 5 refunded, 6 expired unpaid
 
 ## 3. Blockers found during this review
 
+> **Update, 18 Dec:** B1 and B2 are fixed in code, with tests (32/32 pass), but are **not yet deployed** to the testnet service. B3 is open.
+
 **B1. The store's hold on the customer's payment ends when the store invoice expires, about 15 minutes after checkout. We documented about 16 hours.**
 
 - **Source (fnn v0.10.1):**

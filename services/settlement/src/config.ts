@@ -35,6 +35,9 @@ export const config = {
   // Longest a customer's money may stay locked if the retailer disappears.
   customerLockCapMs: 24 * HOUR,
   checkoutTtlSeconds: 15 * 60,
+  // fnn stops holding a payment when the hold invoice expires, so the store invoice must outlive the store's
+  // payment to the brand. The 15-minute checkout window is enforced by cancelling unpaid invoices instead.
+  storeInvoiceExpirySeconds: 24 * 60 * 60,
   // Pay requires the checkout's capability token once every client sends it.
   requireCheckoutToken: process.env.REQUIRE_CHECKOUT_TOKEN === "1",
   stewardFloor: BigInt(process.env.STEWARD_FLOOR_CKB ?? "2500") * 100_000_000n,

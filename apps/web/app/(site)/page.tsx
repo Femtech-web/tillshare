@@ -21,19 +21,19 @@ export default function Home() {
     <>
       <section className="on-dark relative overflow-hidden bg-forest text-ivory">
         <SiteNav dark />
-        <div className="mx-auto grid max-w-[1280px] gap-14 px-5 pb-20 pt-32 md:px-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:pb-24 lg:pt-36">
+        <div className="mx-auto grid max-w-[1280px] gap-12 px-5 pb-20 pt-28 md:px-8 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-16 lg:pb-24 lg:pt-32">
           <div>
             <p className="eyebrow text-citron">Consignment checkout</p>
-            <h1 className="display mt-6 text-[46px] sm:text-[64px] lg:text-[76px]">
+            <h1 className="display mt-5 text-[38px] leading-[1.05] sm:text-[48px] lg:text-[58px]">
               <span className="block text-balance">Your products may sit in someone else&apos;s store.</span>
-              <span className="mt-2 block text-balance text-citron">
+              <span className="mt-3 block text-balance text-citron">
                 Your money <span className="accent text-[1.06em]">shouldn&apos;t</span> have to.
               </span>
             </h1>
-            <p className="mt-8 max-w-[46ch] text-[18px] leading-relaxed text-ivory/85">
+            <p className="mt-6 max-w-[48ch] text-[17px] leading-relaxed text-ivory/85">
               Sell through another store without waiting for them to pay you later. When a customer buys your product, Tillshare ensures your agreed share is paid first.
             </p>
-            <div className="mt-10 flex flex-wrap gap-3">
+            <div className="mt-8 flex flex-wrap gap-3">
               <Button href="/pilot" variant="accent" size="lg">
                 Set up a test brand
               </Button>
@@ -41,14 +41,14 @@ export default function Home() {
                 Try a live purchase
               </Button>
             </div>
-            <p className="mt-6 text-[13px] text-ivory/70">Running on a test network with test money. Demo shops and brands are fictional.</p>
+            <p className="mt-5 text-[13px] text-ivory/70">Running on a test network with test money. Demo shops and brands are fictional.</p>
           </div>
           <TagSplit />
         </div>
       </section>
 
       <section className="mx-auto max-w-[1180px] px-5 py-24 md:px-8">
-        <h2 className="display max-w-[22ch] text-[36px] text-forest md:text-[52px]">On consignment, the shop holds the maker&apos;s money.</h2>
+        <h2 className="display max-w-[22ch] text-[30px] text-forest md:text-[42px]">On consignment, the shop holds the maker&apos;s money.</h2>
         <p className="mt-5 max-w-[62ch] text-[17px] leading-relaxed text-ink-2">
           Makers leave stock in shops that sell it for them. The shop collects every sale and pays makers later, usually once a month. Until then, the maker is owed money
           by every shop that carries them.
@@ -89,7 +89,7 @@ export default function Home() {
 
       <section id="how" className="scroll-mt-20 bg-ivory-2">
         <div className="mx-auto max-w-[1180px] px-5 py-24 md:px-8">
-          <h2 className="display max-w-[20ch] text-[36px] text-forest md:text-[52px]">
+          <h2 className="display max-w-[20ch] text-[30px] text-forest md:text-[42px]">
             How a sale works: one payment, <span className="accent">two</span> parties paid, in the right order.
           </h2>
           <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
@@ -109,7 +109,7 @@ export default function Home() {
       </section>
 
       <section className="mx-auto max-w-[1180px] px-5 py-24 md:px-8">
-        <h2 className="display max-w-[22ch] text-[36px] text-forest md:text-[52px]">When something goes wrong</h2>
+        <h2 className="display max-w-[22ch] text-[30px] text-forest md:text-[42px]">When something goes wrong</h2>
         <p className="mt-5 max-w-[60ch] text-[17px] leading-relaxed text-ink-2">Payments fail. Each case below has a defined outcome. The first two have been run on the test network; the third is covered by automated tests.</p>
         <dl className="mt-10 divide-y divide-line border-y border-line">
           {FAILURES.map((f) => (
@@ -130,7 +130,7 @@ export default function Home() {
 
       <section id="retailers" className="scroll-mt-20 bg-forest text-ivory">
         <div className="mx-auto max-w-[1180px] px-5 py-24 md:px-8">
-          <h2 className="display max-w-[22ch] text-[36px] md:text-[52px]">What each side gets</h2>
+          <h2 className="display max-w-[22ch] text-[30px] md:text-[42px]">What each side gets</h2>
           <div className="mt-12 grid gap-12 md:grid-cols-2 md:gap-16">
             <div>
               <h3 className="eyebrow text-citron">For makers and brands</h3>
@@ -165,7 +165,7 @@ export default function Home() {
       </section>
 
       <section className="mx-auto max-w-[1180px] px-5 py-24 md:px-8">
-        <h2 className="display max-w-[22ch] text-[36px] text-forest md:text-[52px]">The product, running on testnet</h2>
+        <h2 className="display max-w-[22ch] text-[30px] text-forest md:text-[42px]">The product, running on testnet</h2>
         <p className="mt-5 max-w-[60ch] text-[17px] leading-relaxed text-ink-2">
           A shop sells consigned stock, pays its brands and sees its margin. Each brand sees what it was paid and what&apos;s left on the shelf. Open either workspace; no
           sign-up needed.
@@ -179,7 +179,7 @@ export default function Home() {
       <section className="on-dark bg-forest-2 text-ivory">
         <div className="mx-auto max-w-[1180px] px-5 py-20 md:px-8">
           <div className="flex flex-wrap items-end justify-between gap-6">
-            <h2 className="display max-w-[20ch] text-[32px] md:text-[44px]">Real payments, checkable by anyone</h2>
+            <h2 className="display max-w-[20ch] text-[28px] md:text-[38px]">Real payments, checkable by anyone</h2>
             <Button href="/proof" variant="accent">
               See the evidence
             </Button>
@@ -204,7 +204,7 @@ export default function Home() {
       <section className="mx-auto max-w-[1180px] px-5 py-24 md:px-8">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr] md:items-end">
           <div>
-            <h2 className="display text-[34px] text-forest md:text-[46px]">Bring one product. See it sell, and who got paid first.</h2>
+            <h2 className="display text-[30px] text-forest md:text-[40px]">Bring one product. See it sell, and who got paid first.</h2>
             <p className="mt-4 max-w-[52ch] text-[16px] leading-relaxed text-ink-2">
               About two minutes: create a test brand, list a product, consign it to the demo shop, and complete a sale. Your brand stays in this browser for 30 days.
             </p>

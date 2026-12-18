@@ -869,6 +869,8 @@ const CLAIMS: [string, string[]][] = [
       "A stable-value asset and mainnet, and a returns flow after a sale completes.",
       "A security audit of the settlement service.",
       "Conversations with real makers and shops. We have researched the problem but not validated it with users.",
+      "Working alongside a store's existing till and stock system: an integration contract is proposed, not built.",
+      "Withdrawing to a bank in naira: a licensed off-ramp exists for USDT/USDC, but no route yet connects it to payments on Fiber. Under investigation, not built.",
     ],
   ],
 ];

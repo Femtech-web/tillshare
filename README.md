@@ -242,6 +242,8 @@ We have researched the problem from public reports and shop terms. **We haven't 
 2. **Brand-run nodes.** Brands run their own node or a hosted one they control, and publish their own keys.
 3. **Mainnet loop.** The operator-run loop above, published with the same verifier.
 4. **Stablecoin sales and returns.** Stablecoin sales, with the asset bound in the signed terms, and a brand-approved returns flow.
+5. **Working alongside existing tills (proposed, not built).** A store keeps its POS. Mapped products are sent through Tillshare's protected checkout, and signed webhooks report verified sales and stock back ([contract](docs/readiness.md#integration-contract-proposed)).
+6. **Withdrawing to a bank in naira (under investigation, not built).** Pulse by Shiga can pay naira out from USDT/USDC. No route yet exists from value on Fiber to those assets, so there's no payout feature ([feasibility](docs/design/ngn-payouts.md)).
 
 ## Run it yourself
 

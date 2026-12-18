@@ -52,7 +52,7 @@ const SCENARIOS: { kind: string; title: string; body: string; earlier?: string }
     title: "Brand fails after payment",
     body: "The brand drops off the network after the customer pays. The store's payment to the brand fails, so the customer is refunded and the store never collects.",
     earlier:
-      "An earlier run stopped at its pre-check: a previous failure had left a route limit in the node's memory. The scenario now sells a dedicated item over its own channel.",
+      "One early run stopped at its pre-check: an earlier failure had left a route limit in the node's memory, so the scenario now sells a dedicated item over its own channel. Two later runs on 18 Dec stayed at “refunding”: the stricter release check waited for the store's node to stop listing the customer's payment, but fnn keeps an acknowledged removal listed until the channel's next update. The check now accepts an acknowledged removal; the next run passed with release verified in 830 ms.",
   },
   { kind: "brand-offline-continuity", title: "One brand offline", body: "One brand is offline. Its sale is refused before money moves while the other brand keeps selling." },
   {
@@ -272,8 +272,8 @@ export default function Proof() {
         </ul>
         {failures.length > 0 && (
           <p className="mt-4 text-[12px] text-muted">
-            {failures.length} failed runs are kept in the history above and in the archived evidence, not deleted. Each was a test or environment issue; none left a
-            brand unpaid while the store collected.
+            {failures.length} failed runs are kept in the history above and in the archived evidence, not deleted. In none of them did a store collect without the
+            brand being paid.
           </p>
         )}
 

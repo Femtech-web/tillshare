@@ -1,36 +1,54 @@
 # Release checklist
 
-Status as of 2026-12-18. ✅ done and verified · ⚠️ done with a caveat · ❌ not done.
+Status as of 2026-12-18 16:45 UTC. ✅ done and verified · ⚠️ done with a caveat · ❌ not done.
 
 ## Technical gate
 
-- ✅ Real Fiber execution. Six unmodified `fnn` v0.10.1 nodes on public CKB testnet (Fly). Channel funding transactions link to the testnet explorer from `/api/network`.
-- ✅ Supplier-first settlement on testnet. Every testnet sale ran held → paying_brand → brand_paid → settled. First sale: `0x6805021f…c73c` (brand paid 778 ms after hold, store settled 311 ms later).
-- ✅ All six live scenarios passed on testnet: protected sale, five tampered checkouts refused, refund after brand failure, continuity with one brand offline, brand pays its supplier, five concurrent sales. Archive: `docs/results/testnet/`.
-- ✅ Unit tests: 19 of 19 (verification refusals, state-machine invariants, compare-and-set races). Run with `pnpm test`.
-- ✅ Devnet feasibility evidence preserved in `docs/results/devnet-feasibility/` (37 protected sales, crash recovery, force-close on-chain claim).
-- ✅ API abuse probes passed on devnet:
-  - reserved scenario item refused;
-  - missing or forged session refused;
-  - cross-brand session refused;
-  - concurrent double pay produced a single payment;
-  - out-of-range quantity refused.
-- ⚠️ Independent adversarial review: the separate reviewer stopped early on an account usage limit and returned no findings. A self-run review replaced it. Known limits are listed in the README and on `/proof#limits`.
-- ⚠️ Demo-liquidity steward is deployed. On testnet it triggers only when the demo wallet falls below 2,500 CKB, so it has not fired yet.
+- ✅ **Real Fiber execution.** Seven unmodified `fnn` v0.10.1 nodes on public CKB testnet (Fly, release v12). Channel funding transactions link to the testnet explorer from `/api/network`.
+- ✅ **All six scenarios passed on the current build** (18 Dec, 16:20 to 16:28 UTC):
+  - protected sale;
+  - five tampered checkouts refused;
+  - brand fails after payment, with refund release verified in 830 ms;
+  - one brand offline;
+  - brand pays supplier;
+  - five at once.
+- ✅ **Failures preserved.** All six failed runs are kept in the history, with explanations on `/proof` and in the README.
+- ✅ **Scenarios isolated from visitors.** Fault scenarios are operator-only. Public scenarios use their own items and rate limits.
+- ✅ **Reconciled ledger** (snapshot `docs/results/testnet/20261218T162913Z`): 41 settled, 41 of 41 brand-node `Paid`. Figures for customer fee, store fee and margin are read back from the nodes.
+- ✅ **Steward proven on testnet.** Two transfers, both final `Success` (brand-a 102.86 CKB, store margin 83.758 CKB). The wallet went from 5,573.67 to 5,760.29 CKB.
+- ✅ **Unit and fault-injection tests: 26 of 26.** They cover:
+  - ambiguous send errors;
+  - an unreachable node;
+  - acknowledged versus unacknowledged TLC removal;
+  - late brand success;
+  - missed collection;
+  - atomic last-unit reservation;
+  - orphan release.
+- ✅ **Pilot path on testnet.**
+  1. A brand was created, a product listed, and a checkout opened by the store.
+  2. The customer paid from a separate browser using the link's pay token.
+  3. It settled in 1.6 s.
+  4. The supplier was paid from proceeds and 2 units restocked.
+  5. The store saw the pilot vendor.
+- ✅ **Rollback path.** `fly releases -a tillshare-api`; v10 and v11 are the previous good releases.
+- ⚠️ **Checkout pay token is optional on the server** (`REQUIRE_CHECKOUT_TOKEN` unset), so the currently deployed web keeps working. Set it to `1` on Fly once the new web is live.
+- ⚠️ **Independent adversarial review.** The earlier reviewer stopped on a usage limit. Codex reviewed commit 8a9e7c8 and confirmed the archived proofs. This release responds to that review.
 - ❌ Timeout-refund path not exercised live (needs a wait of 16 h or more).
-- ❌ RUSD flows, mainnet and an audit.
+- ❌ RUSD flows, mainnet, and an audit.
 
 ## Product gate
 
-- ✅ Customer: shop → checkout with one verification line → pay → live progress → receipt → proof (browser-tested on devnet).
-- ✅ Store workspace: capacity, margin, create checkout with QR, needs-attention queue, recent sales with proofs.
-- ✅ Brand workspace: terms, stock, sales, earnings, receiving capacity, pay the supplier from proceeds.
-- ✅ Proof hub: evidence tiers, six runnable scenarios, metrics, nodes and channels, devnet record, limits.
-- ✅ Production build passes (`scripts/deploy/check-web.sh`, which also scans for secrets).
-- ⚠️ Responsive layout checked at 390 px for the landing and proof pages. Other pages are not yet screenshot-checked on mobile.
-- ❌ Web app not yet deployed (handoff: `scripts/deploy/WEB-HANDOFF.md`).
+- ✅ **Redesign.** Forest, ivory and citron palette; hang-tag split motif; app shell for workspaces.
+- ✅ **Pages checked at 1440 px and 390 px** against the testnet API from a production build: landing, pilot, shop, checkout, store, brand, proof and research.
+- ✅ **Production build and type-check pass.** `scripts/deploy/check-web.sh` also scans for secrets.
+- ❌ **New web not yet on Vercel.** Push `main`; Vercel deploys `apps/web`.
 
 ## Judge gate
 
-- ❌ Needs the public web URL. Then run a clean-browser pass: open `/`, buy from `/shop`, run a scenario on `/proof`, open a sale proof.
-- ✅ No credentials needed: the demo wallet pays, workspaces open with demo sessions, and everything is rate limited.
+- ❌ **Clean-browser pass on https://tillshare.vercel.app after the push**:
+  1. `/` → `/pilot` through all five steps;
+  2. `/shop` purchase;
+  3. a public scenario on `/proof`;
+  4. a sale's proof page;
+  5. both workspaces.
+- ✅ **No credentials needed.** The demo wallet pays, workspaces open with demo sessions, and everything is rate limited.

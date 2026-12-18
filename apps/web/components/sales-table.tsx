@@ -157,7 +157,7 @@ function Inner({ endpoint, session, perspective, anchor = "activity" }: { endpoi
       </div>
 
       <p className="mt-4 text-[13px] text-ink-2" aria-live="polite">
-        {data ? (data.total ? `Showing ${from}–${to} of ${data.total} ${filtered ? "matching " : ""}sales` : "") : "Loading sales…"}
+        {data ? (data.total ? `Showing ${from}–${to} of ${data.total} ${filtered ? "matching " : ""}${data.total === 1 ? "sale" : "sales"}` : "") : "Loading sales…"}
       </p>
 
       {err && (
@@ -186,7 +186,7 @@ function Inner({ endpoint, session, perspective, anchor = "activity" }: { endpoi
 
       {data && data.rows.length > 0 && (
         <div className={loading ? "opacity-60 transition" : "transition"}>
-          <table className="mt-2 hidden w-full text-left text-[14px] md:table">
+          <table className="mt-2 hidden w-full text-left text-[14px] lg:table">
             <thead className="text-[12px] text-ink-2">
               <tr className="border-b border-line">
                 <th className="py-2 font-normal">Order</th>
@@ -202,18 +202,18 @@ function Inner({ endpoint, session, perspective, anchor = "activity" }: { endpoi
             <tbody className="divide-y divide-line">
               {data.rows.map((s) => (
                 <tr key={s.id} className="hover:bg-ivory-2/50">
-                  <td className="py-3 font-mono text-[12px] text-ink-2">{s.order}</td>
+                  <td className="whitespace-nowrap py-3 pr-4 font-mono text-[12px] text-ink-2">{s.order}</td>
                   <td className="py-3">
                     {s.product.title}
                     {perspective === "store" && <span className="text-ink-2"> · {s.brand.name}</span>}
                     {s.channel === "scenario" && <span className="ml-2 rounded bg-ivory-2 px-1.5 py-0.5 text-[11px] text-ink-2">test scenario</span>}
                   </td>
-                  <td className="num py-3 text-right">{ckb(perspective === "store" ? s.retail_amount : s.brand_amount)}</td>
+                  <td className="num whitespace-nowrap py-3 text-right">{ckb(perspective === "store" ? s.retail_amount : s.brand_amount)}</td>
                   <td className="py-3 pl-6">
                     <StatePill state={s.state} />
                   </td>
-                  <td className="py-3 text-right text-ink-2">{ago(s.created_at)}</td>
-                  <td className="py-3 text-right">
+                  <td className="whitespace-nowrap py-3 pl-4 text-right text-ink-2">{ago(s.created_at)}</td>
+                  <td className="whitespace-nowrap py-3 pl-4 text-right">
                     <Button variant="link" className="text-[13px]" onClick={() => setOpen(s)}>
                       Details<span className="sr-only"> for order {s.order}</span>
                     </Button>
@@ -223,7 +223,7 @@ function Inner({ endpoint, session, perspective, anchor = "activity" }: { endpoi
             </tbody>
           </table>
 
-          <ul className="mt-2 divide-y divide-line md:hidden">
+          <ul className="mt-2 divide-y divide-line lg:hidden">
             {data.rows.map((s) => (
               <li key={s.id}>
                 <button onClick={() => setOpen(s)} className="flex w-full items-start justify-between gap-3 py-3 text-left">

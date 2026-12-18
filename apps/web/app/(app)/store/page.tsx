@@ -304,7 +304,7 @@ export default function Store() {
         className="mt-6"
         aside={o && o.private_pilot_brands > 0 ? <span className="text-[12px] text-ink-2">+ {o.private_pilot_brands} private pilot brands</span> : null}
       >
-        <table className="hidden w-full text-left text-[14px] md:table">
+        <table className="hidden w-full text-left text-[14px] lg:table">
           <thead className="text-[12px] text-ink-2">
             <tr className="border-b border-line">
               <th className="pb-2 font-normal">Brand</th>
@@ -341,7 +341,7 @@ export default function Store() {
             ))}
           </tbody>
         </table>
-        <ul className="divide-y divide-line md:hidden">
+        <ul className="divide-y divide-line lg:hidden">
           {(o?.vendors ?? []).map((v) => (
             <li key={v.id} className="py-3">
               <div className="flex items-center justify-between gap-3">

@@ -56,13 +56,14 @@ If the brand can't be paid, the secret is never released: the store can't collec
 
   Pilot brands persist on testnet, are private to the browser that created them, and can join through a store's invite link.
 - **Store workspace.**
-  - Net margin, money paid to brands, and capacity, all reconciled from the nodes.
+  - Net margin, money paid to brands, and capacity, each labelled as a running total, a balance now, or capacity. All reconciled from the nodes.
   - Selling consigned stock, with a QR checkout link that carries the right to pay.
   - A needs-attention queue that says what happens next for each interrupted sale.
-  - Per-brand vendor table with CSV statements, invite links, and recent activity.
+  - Per-brand vendor table with CSV statements and invite links.
+  - Sales history with server-side search, status filters, sorting and page size (`/api/retailer/sales`). The filters live in the URL, so a view can be shared, and each sale opens a receipt panel.
 - **Brand workspace.**
   - Spendable balance from its own node, plus inventory with sold and held counts.
-  - Sales history from its node's invoices, its stores, and a CSV statement.
+  - The same paginated sales history (`/api/brands/:id/sales`), its stores, and a CSV statement.
   - **Pay supplier and restock**: pay the brand's supplier from sale proceeds over Fiber, then put the units back on consignment.
 - **Checkout.**
   - Shows the split as hang-tags and runs the wallet's checks.
@@ -183,7 +184,7 @@ Safety rules the engine enforces:
 
 ```bash
 pnpm install
-pnpm test                       # 26 tests: verification, state machine, and engine fault injection
+pnpm test                       # 29 tests: verification, state machine, engine fault injection, sales search
 pnpm dev:api                    # TILLSHARE_NETWORK=devnet|testnet, FNN_RPC_<ROLE>=http://...
 pnpm dev:web                    # NEXT_PUBLIC_API_URL=http://localhost:8787
 ```

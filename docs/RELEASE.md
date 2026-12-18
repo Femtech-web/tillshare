@@ -1,6 +1,6 @@
 # Release checklist
 
-Status as of 2026-12-18 16:45 UTC. ✅ done and verified · ⚠️ done with a caveat · ❌ not done.
+Status as of 2026-12-18 17:40 UTC. ✅ done and verified · ⚠️ done with a caveat · ❌ not done.
 
 ## Technical gate
 

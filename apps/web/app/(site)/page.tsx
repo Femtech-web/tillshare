@@ -25,14 +25,13 @@ export default function Home() {
           <div>
             <p className="eyebrow text-citron">Consignment checkout</p>
             <h1 className="display mt-6 text-[46px] sm:text-[64px] lg:text-[76px]">
-              Your products may sit in someone else&apos;s store.
-              <span className="mt-2 block text-citron">
+              <span className="block text-balance">Your products may sit in someone else&apos;s store.</span>
+              <span className="mt-2 block text-balance text-citron">
                 Your money <span className="accent text-[1.06em]">shouldn&apos;t</span> have to.
               </span>
             </h1>
             <p className="mt-8 max-w-[46ch] text-[18px] leading-relaxed text-ivory/85">
-              Tillshare is a checkout for shops that sell other makers&apos; products. When an item sells, the maker&apos;s share is paid inside the sale, before the shop can
-              collect.
+              Sell through another store without waiting for them to pay you later. When a customer buys your product, Tillshare ensures your agreed share is paid first.
             </p>
             <div className="mt-10 flex flex-wrap gap-3">
               <Button href="/pilot" variant="accent" size="lg">

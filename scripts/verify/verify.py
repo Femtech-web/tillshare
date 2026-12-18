@@ -18,6 +18,7 @@ import copy
 import hashlib
 import json
 import os
+import ssl
 import subprocess
 import sys
 import urllib.request
@@ -46,8 +47,10 @@ class Chain:
 
     def call(self, method, params):
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
-        req = urllib.request.Request(self.url, body, {"content-type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
+        req = urllib.request.Request(self.url, body, {"content-type": "application/json", "user-agent": "tillshare-verify/1"})
+        # Some Python installs ship without CA roots; fall back to the system bundle, never to unverified TLS.
+        cafile = os.environ.get("SSL_CERT_FILE") or ("/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None)
+        with urllib.request.urlopen(req, timeout=30, context=ssl.create_default_context(cafile=cafile)) as r:
             out = json.load(r)
         if "error" in out:
             raise RuntimeError(out["error"])
@@ -191,7 +194,7 @@ def verify(b, chain, decoded):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("bundle", nargs="?", default=os.path.join(ROOT, "docs/results/testnet/batch/bundle.json"))
-    ap.add_argument("--rpc", default="https://testnet.ckbapp.dev/")
+    ap.add_argument("--rpc", default="https://testnet.ckb.dev/rpc")
     ap.add_argument("--invoice-check", default=os.path.join(ROOT, "tools/invoice-check/target/release/invoice-check"))
     ap.add_argument("--tamper", action="store_true", help="also run against a copy with a falsified brand share, to show the checks can fail")
     ap.add_argument("--json", action="store_true")

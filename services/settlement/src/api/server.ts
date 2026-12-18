@@ -81,7 +81,7 @@ export function buildApi(d: Deps) {
   });
 
   app.post("/api/checkouts", async (c) => {
-    const busy = limited(c, "checkout", 12, 60_000);
+    const busy = limited(c, "checkout", 12, 60_000) ?? (isAdmin(c) || allow("checkout:global", 600, 3_600_000) ? null : c.json({ error: "The live demo is at its hourly checkout limit." }, 429));
     if (busy) return busy;
     const body = z.object({ sku: z.string(), qty: z.number().int().min(1).max(3).default(1) }).parse(await c.req.json());
     if (productBySku(body.sku)?.scenarioOnly) return c.json({ error: "This item is reserved for the outage scenario" }, 400);

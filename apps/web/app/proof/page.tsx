@@ -25,7 +25,7 @@ interface Network {
 const SCENARIOS: { kind: string; title: string; body: string }[] = [
   { kind: "protected-sale", title: "A protected sale", body: "A real checkout, paid by the demo wallet. The brand is paid, then the store settles." },
   { kind: "tampered-checkout", title: "Tampered checkouts", body: "Five manipulated checkouts built from real invoices. The wallet must refuse every one, then pay a genuine one." },
-  { kind: "brand-fails-after-hold", title: "Brand fails after payment", body: "The brand's channel goes down after the customer pays. The store must refund, never collect." },
+  { kind: "brand-fails-after-hold", title: "Brand fails after payment", body: "The brand drops off the network after the customer pays (a scenario-only order). The store's payment to the brand fails, so it must refund, never collect." },
   { kind: "brand-offline-continuity", title: "One brand offline", body: "One brand is offline. Its sale is refused before money moves while the other brand keeps selling." },
   { kind: "brand-spends-proceeds", title: "Brand pays its supplier", body: "A brand pays its own upstream supplier from sale proceeds, freeing room to receive more sales." },
   { kind: "burst", title: "Five sales at once", body: "Five concurrent checkouts across both brands from one store channel." },
@@ -85,10 +85,10 @@ export default function Proof() {
         labelled by who you have to trust to believe it.
       </p>
       <div className="mt-8 grid gap-4 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-2"><Tier kind="verifiable" /><span className="text-ink-2">Signatures and the payment secret. Check them yourself, no trust needed.</span></div>
-        <div className="flex flex-col gap-2"><Tier kind="node" /><span className="text-ink-2">Live answers from the Fiber nodes we operate. Trust the node, or rerun with your own.</span></div>
-        <div className="flex flex-col gap-2"><Tier kind="chain" /><span className="text-ink-2">Channel funding and closing transactions on the public CKB testnet explorer.</span></div>
-        <div className="flex flex-col gap-2"><Tier kind="log" /><span className="text-ink-2">Our own timestamps and labels. Useful context, not proof.</span></div>
+        <div className="flex flex-col items-start gap-2"><Tier kind="verifiable" /><span className="text-ink-2">Signatures and the payment secret. Check them yourself, no trust needed.</span></div>
+        <div className="flex flex-col items-start gap-2"><Tier kind="node" /><span className="text-ink-2">Live answers from the Fiber nodes we operate. Trust the node, or rerun with your own.</span></div>
+        <div className="flex flex-col items-start gap-2"><Tier kind="chain" /><span className="text-ink-2">Channel funding and closing transactions on the public CKB testnet explorer.</span></div>
+        <div className="flex flex-col items-start gap-2"><Tier kind="log" /><span className="text-ink-2">Our own timestamps and labels. Useful context, not proof.</span></div>
       </div>
 
       <div className="mt-20 flex flex-wrap items-end justify-between gap-4">

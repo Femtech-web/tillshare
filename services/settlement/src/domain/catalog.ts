@@ -63,7 +63,7 @@ export const PRODUCTS: ConsignedProduct[] = [
     image: "/products/cup.jpg",
     retailPrice: 12n * CKB,
     brandShare: 9n * CKB,
-    stock: 400,
+    stock: 5000,
   },
   {
     sku: "HAL-BWL-02",
@@ -73,7 +73,7 @@ export const PRODUCTS: ConsignedProduct[] = [
     image: "/products/bowl.jpg",
     retailPrice: 18n * CKB,
     brandShare: 13n * CKB,
-    stock: 200,
+    stock: 3000,
   },
   {
     sku: "MAR-TOT-01",
@@ -83,7 +83,7 @@ export const PRODUCTS: ConsignedProduct[] = [
     image: "/products/tote.jpg",
     retailPrice: 15n * CKB,
     brandShare: 11n * CKB,
-    stock: 300,
+    stock: 4000,
   },
   {
     sku: "MAR-THR-02",
@@ -93,7 +93,7 @@ export const PRODUCTS: ConsignedProduct[] = [
     image: "/products/throw.jpg",
     retailPrice: 24n * CKB,
     brandShare: 18n * CKB,
-    stock: 120,
+    stock: 2000,
   },
 ];
 

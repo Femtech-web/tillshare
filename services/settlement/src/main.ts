@@ -5,6 +5,7 @@ import { BRANDS } from "./domain/catalog.js";
 import { SettlementEngine } from "./orchestrator/engine.js";
 import { storeCapacity } from "./orchestrator/liquidity.js";
 import { CustomerWallet } from "./wallet/wallet.js";
+import { startSteward } from "./orchestrator/steward.js";
 import { buildApi } from "./api/server.js";
 import { kvGet, kvSet, logEvent } from "./store/db.js";
 
@@ -52,6 +53,9 @@ async function main() {
   setInterval(() => void keepPeers(), 20_000);
 
   engine.start();
+  if (process.env.DEMO_RECYCLE !== "off") {
+    startSteward({ wallet: nodes.wallet, retailer: nodes.retailer, upstream: nodes.upstream, brands, hubPubkey });
+  }
   logEvent(null, "service.started", { network: config.network });
   serve({ fetch: buildApi({ engine, wallet, brands }).fetch, port: config.port });
   console.log(`tillshare settlement on :${config.port} (${config.network})`);

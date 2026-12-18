@@ -59,7 +59,8 @@ Setup:
 Results:
 - **8 of 8 rounds produced exactly one checkout.** The other till got "Not enough consigned stock", and no money moved for it.
 - **6 winners paid:** 6 sales `settled`, each brand authorization `Paid` once. Each product shows 1 sold and 0 available.
-- **2 winners abandoned:** each unit was held by its open checkout. The unit's release after the 15-minute expiry, and its resale, are recorded at the end of the log.
+- **2 winners abandoned:** each unit was held by its open checkout. After 15 minutes both checkouts expired, and both units were available again (available 1, held 0). One was sold again and paid.
+- **Final inventory:** 7 sold, 1 available, 0 held. That's 9 checkouts: 7 completed, each with the brand paid once, and 2 expired unpaid. No duplicate brand payment or collection.
 - **Limit:** till 1's request left microseconds earlier in every round and won each time. This shows the reservation holds under overlapping requests, not under every possible ordering. The atomic reservation itself is also covered by an engine test (two checkouts for the last unit, one wins).
 
 ## What was not shown live

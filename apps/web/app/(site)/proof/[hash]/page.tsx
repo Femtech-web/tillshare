@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { API, api } from "@/lib/api";
+import { API, api, type PublicSale } from "@/lib/api";
 import { ckb, ckbFee, ms, short } from "@/lib/format";
-import { Hash, StatePill, Tier } from "@/components/ui";
+import { Button, Disclosure, Hash, StatePill, Tier } from "@/components/ui";
 import { SiteNav } from "@/components/site-nav";
 
 interface ProofDoc {
@@ -29,30 +29,56 @@ interface ProofDoc {
   artifacts: { brand_invoice: string; retailer_invoice: string };
 }
 
-function Row({ ok, label, children }: { ok: boolean | null; label: string; children?: React.ReactNode }) {
+const val = <T,>(x: T | { error: string }): T | null => (x && typeof x === "object" && "error" in (x as object) ? null : (x as T));
+const time = (t: number) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
+
+const EVENT: Record<string, string> = {
+  authorized: "Brand approved the sale",
+  "wallet.verified": "Customer's wallet checked the sale",
+  "wallet.sent": "Customer paid",
+  held: "Payment held by the store",
+  paying_brand: "Store paying the brand",
+  brand_paid: "Brand paid",
+  settled: "Store collected; sale complete",
+  refunding: "Releasing the customer's payment",
+  refunded: "Customer's payment released",
+  expired: "Checkout expired unpaid",
+  missed: "Store missed its collection",
+};
+
+function Check({ ok, title, children }: { ok: boolean | null; title: string; children: React.ReactNode }) {
   return (
-    <li className="grid grid-cols-[22px_1fr] gap-3 py-3">
-      <span className={`mt-0.5 grid h-5 w-5 place-items-center rounded-full text-[11px] ${ok === null ? "bg-ivory-2 text-ink-2" : ok ? "bg-moss text-ivory" : "bg-brick text-ivory"}`}>
+    <li className="flex gap-3 py-3">
+      <span aria-hidden className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] ${ok === null ? "bg-ivory-2 text-ink-2" : ok ? "bg-moss text-ivory" : "bg-brick text-ivory"}`}>
         {ok === null ? "·" : ok ? "✓" : "✕"}
       </span>
       <div>
-        <p className="text-[15px]">{label}</p>
-        {children && <div className="mt-1 text-[13px] leading-relaxed text-ink-2">{children}</div>}
+        <p className="text-[15px] text-ink">
+          {title}
+          <span className="sr-only">{ok === null ? " (not applicable)" : ok ? " (confirmed)" : " (not confirmed)"}</span>
+        </p>
+        <p className="mt-0.5 text-[13px] leading-relaxed text-ink-2">{children}</p>
       </div>
     </li>
   );
 }
 
-const val = <T,>(x: T | { error: string }): T | null => (x && typeof x === "object" && "error" in (x as object) ? null : (x as T));
-
-export default function SaleProof() {
+export default function Receipt() {
   const { hash } = useParams<{ hash: string }>();
   const [p, setP] = useState<ProofDoc | null>(null);
+  const [sale, setSale] = useState<PublicSale | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [browserCheck, setBrowserCheck] = useState<boolean | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    api<ProofDoc>(`/api/proof/${hash}`).then(setP).catch((e) => setErr(e.message));
+    api<ProofDoc>(`/api/proof/${hash}`)
+      .then((d) => {
+        setP(d);
+        return api<{ rows: PublicSale[] }>(`/api/retailer/sales?q=${encodeURIComponent(d.sale.order)}&size=10`);
+      })
+      .then((r) => setSale(r.rows.find((s) => s.payment_hash === hash) ?? null))
+      .catch((e) => setErr((e as Error).message));
   }, [hash]);
 
   useEffect(() => {
@@ -69,148 +95,204 @@ export default function SaleProof() {
     return (
       <>
         <SiteNav />
-        <div className="mx-auto max-w-[980px] px-5 pt-20 text-ink-2 md:px-8">{err ?? "Gathering evidence from the nodes…"}</div>
+        <div className="mx-auto max-w-[860px] px-5 pt-20 text-ink-2 md:px-8">{err ?? "Loading the receipt…"}</div>
       </>
     );
 
   const iv = p.independently_verifiable;
   const nr = p.node_reported;
+  const log = p.tillshare_log;
   const storeLeg = val(nr.store_payment_to_brand);
   const customer = val(nr.customer_payment);
-  const terms = iv.brand_invoice.terms as { order?: string; qty?: number; retailer?: string } | undefined;
-  const settledEvent = p.tillshare_log.settled_at;
   const settled = p.sale.state === "settled";
+  const brandName = sale?.brand.name ?? "The brand";
+  const storeName = sale?.store.name ?? "The store";
+  const item = sale ? `${sale.product.title}${p.sale.qty > 1 ? ` × ${p.sale.qty}` : ""}` : `Item ${p.sale.sku}`;
+  const storeCut = BigInt(p.sale.retail_amount) - BigInt(p.sale.brand_amount);
+
+  const steps: [string, string][] = settled
+    ? [
+        [`Customer paid ${ckb(p.sale.retail_amount)}`, log.held_at ? time(log.held_at) : ""],
+        [`${brandName} received ${ckb(p.sale.brand_amount)}`, log.held_at && log.brand_paid_at ? `${ms(log.brand_paid_at - log.held_at)} later` : ""],
+        [`${storeName} collected ${ckb(storeCut)}`, log.brand_paid_at && log.settled_at ? `${ms(log.settled_at - log.brand_paid_at)} after that` : ""],
+      ]
+    : p.sale.state === "refunded"
+      ? [
+          [`Customer paid ${ckb(p.sale.retail_amount)}; the store held it`, log.held_at ? time(log.held_at) : ""],
+          [`${brandName} couldn't be paid`, ""],
+          ["The customer's payment was released back to them", log.refunded_at ? time(log.refunded_at) : ""],
+        ]
+      : [];
 
   return (
     <>
-    <SiteNav />
-    <section className="mx-auto max-w-[980px] px-5 pb-24 pt-12 md:px-8">
-      <Link href="/proof" className="text-[13px] text-ink-2 hover:text-forest">← All evidence</Link>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow text-moss">Sale proof · {p.network}</p>
-          <h1 className="display mt-3 text-[40px] text-forest md:text-[60px]">Order {p.sale.order}</h1>
-        </div>
-        <StatePill state={p.sale.state} />
+      <div className="print:hidden">
+        <SiteNav />
       </div>
-      <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-ink-2">
-        {settled
-          ? `The customer paid ${ckb(p.sale.retail_amount)}. The brand received ${ckb(p.sale.brand_amount)} first, and the store could only collect with the secret the brand's node released.`
-          : p.sale.state === "refunded"
-            ? `The brand could not be paid, so the store never obtained the secret and the customer's ${ckb(p.sale.retail_amount)} was released. ${p.sale.failure ?? ""}`
-            : p.sale.state === "missed"
-              ? `The brand was paid its ${ckb(p.sale.brand_amount)}, but the customer's payment expired before the store collected. The store bears that loss. ${p.sale.failure ?? ""}`
-              : `This sale is ${p.sale.state.replace("_", " ")}.`}
-      </p>
-      <div className="mt-2">
-        <Hash value={p.sale.payment_hash} head={18} tail={12} />
-      </div>
-
-      <div className="mt-12 rounded-[16px] border border-line bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
-          <p className="text-[15px]">Checks you can repeat without trusting us</p>
-          <Tier kind="verifiable" />
-        </div>
-        <ul className="divide-y divide-line px-6">
-          <Row ok={iv.brand_invoice.signature_valid && !!iv.brand_invoice.payee_is_brand} label="The brand signed this sale's terms">
-            Payee key <span className="font-mono">{short(iv.brand_invoice.payee, 10, 6)}</span> matches the brand&apos;s registered key. Signed amount{" "}
-            {ckb(iv.brand_invoice.amount)}
-            {terms ? `, order ${terms.order}, quantity ${terms.qty}` : ""}.
-          </Row>
-          <Row ok={iv.retailer_invoice.signature_valid && !!iv.retailer_invoice.payee_is_authorized_store} label="The store's invoice comes from the store the brand authorized">
-            Store key <span className="font-mono">{short(iv.retailer_invoice.payee, 10, 6)}</span>, amount {ckb(iv.retailer_invoice.amount)}.
-          </Row>
-          <Row ok={iv.brand_invoice.payment_hash === iv.retailer_invoice.payment_hash} label="Both invoices share one payment lock">
-            So the store&apos;s invoice can only be settled with the secret that pays the brand&apos;s invoice.
-          </Row>
-          <Row ok={iv.preimage ? iv.preimage_opens_hash : null} label={iv.preimage ? "The released secret opens the lock" : "No secret was released"}>
-            {iv.preimage ? (
-              <>
-                Secret <Hash value={iv.preimage} />. SHA-256 recomputed in your browser just now:{" "}
-                <span className={browserCheck ? "text-moss" : "text-brick"}>{browserCheck === null ? "checking…" : browserCheck ? "matches" : "does not match"}</span>. The
-                brand&apos;s node only releases this after receiving its full signed amount.
-              </>
-            ) : (
-              "Without it, the store could not collect the customer's payment."
-            )}
-          </Row>
-        </ul>
-        <p className="border-t border-line px-6 py-3 text-[12px] text-ink-2">
-          Signatures were checked by an uninvolved node ({iv.verifier_node}) with fnn&apos;s own invoice parser. To check them yourself, call{" "}
-          <span className="font-mono">parse_invoice</span> on the two invoices below from any Fiber node.
-        </p>
-      </div>
-
-      <div className="mt-8 rounded-[16px] border border-line bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
-          <p className="text-[15px]">What each node reports right now</p>
-          <Tier kind="node" />
-        </div>
-        <ul className="divide-y divide-line px-6">
-          <Row ok={val(nr.brand_node_invoice) === "Paid" ? true : settled ? false : null} label={`Brand's node: authorization ${val(nr.brand_node_invoice) ?? "unreachable"}`} />
-          <Row ok={storeLeg ? storeLeg.status === "Success" : null} label={`Store's node: payment to the brand ${storeLeg?.status ?? "not started"}`}>
-            {storeLeg && (
-              <>
-                Routing fee {ckbFee(storeLeg.fee)}, completed {new Date(storeLeg.node_updated_at).toLocaleTimeString()} (node clock).{" "}
-                {storeLeg.preimage_matches ? "The secret it learned is the one shown above." : ""}
-              </>
-            )}
-          </Row>
-          <Row ok={val(nr.store_node_invoice) === "Paid" ? true : val(nr.store_node_invoice) === "Cancelled" ? false : null} label={`Store's node: customer invoice ${val(nr.store_node_invoice) ?? "unreachable"}`} />
-          <Row ok={customer ? customer.status === "Success" || (p.sale.state === "refunded" && customer.status === "Failed") : null} label={`Customer's wallet node: payment ${customer?.status ?? "none"}`}>
-            {customer && (
-              <>
-                {p.sale.state === "refunded" && customer.status === "Failed" ? "Failed means the held payment was returned to the customer. " : ""}
-                Routing fee {ckbFee(customer.fee)}, {ms(customer.node_updated_at - customer.created_at)} from send to final state.
-              </>
-            )}
-          </Row>
-        </ul>
-      </div>
-
-      <div className="mt-8 rounded-[16px] border border-line bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
-          <p className="text-[15px]">Tillshare&apos;s settlement log</p>
-          <Tier kind="log" />
-        </div>
-        <ol className="px-6 py-4 font-mono text-[12px]">
-          {p.tillshare_log.events.map((e, i) => (
-            <li key={i} className="grid grid-cols-[110px_1fr] gap-3 py-1">
-              <span className="text-ink-2">
-                +{ms(e.at - p.tillshare_log.events[0]!.at)}
-              </span>
-              <span>
-                {e.type}
-                {typeof e.data.failure === "string" ? ` — ${e.data.failure}` : ""}
-              </span>
-            </li>
-          ))}
-        </ol>
-        {settledEvent && p.tillshare_log.brand_paid_at && (
-          <p className="border-t border-line px-6 py-3 text-[12px] text-ink-2">
-            Brand paid {ms(p.tillshare_log.brand_paid_at - (p.tillshare_log.held_at ?? p.tillshare_log.brand_paid_at))} after the hold; the store settled{" "}
-            {ms(settledEvent - p.tillshare_log.brand_paid_at)} after that.
-          </p>
-        )}
-      </div>
-
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
-        {(
-          [
-            ["Brand authorization (signed invoice)", p.artifacts.brand_invoice],
-            ["Store invoice", p.artifacts.retailer_invoice],
-          ] as const
-        ).map(([l, v]) => (
-          <div key={l} className="rounded-[16px] border border-line p-4">
-            <p className="text-[13px] text-ink-2">{l}</p>
-            <p className="mt-2 break-all font-mono text-[11px] leading-relaxed">{v}</p>
+      <section className="mx-auto max-w-[860px] px-5 pb-24 pt-10 md:px-8 md:pt-14 print:pt-0">
+        <Link href="/proof" className="text-[13px] text-ink-2 hover:text-forest print:hidden">
+          ← All evidence
+        </Link>
+        <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="eyebrow text-moss">Receipt · test network, test CKB</p>
+            <h1 className="display mt-2 text-[32px] text-forest md:text-[42px]">Order {p.sale.order}</h1>
+            <p className="mt-1 text-[15px] text-ink-2">
+              {item} · sold by {storeName} for {brandName}
+            </p>
           </div>
-        ))}
-      </div>
-      <a href={`${API}/api/proof/${hash}`} target="_blank" rel="noreferrer" className="mt-6 inline-block text-[14px] text-forest underline underline-offset-4">
-        Download the full proof as JSON
-      </a>
-    </section>
+          <StatePill state={p.sale.state} />
+        </div>
+
+        <p className="mt-6 max-w-[62ch] text-[16px] leading-relaxed text-ink">
+          {settled
+            ? `${brandName} was paid its ${ckb(p.sale.brand_amount)} before ${storeName} could collect anything. ${storeName} then collected its ${ckb(storeCut)}.`
+            : p.sale.state === "refunded"
+              ? `${brandName} couldn't be paid, so ${storeName} never collected, and the customer's ${ckb(p.sale.retail_amount)} was released back to them.`
+              : p.sale.state === "missed"
+                ? `${brandName} was paid its ${ckb(p.sale.brand_amount)}, but the customer's payment expired before ${storeName} collected. The store bears that loss.`
+                : p.sale.state === "expired"
+                  ? "Nobody paid within 15 minutes, so the checkout closed. No money moved."
+                  : "This sale is still in progress."}
+        </p>
+
+        {steps.length > 0 && (
+          <ol className="mt-8 space-y-0 border-l-2 border-forest/20 pl-6">
+            {steps.map(([what, when], i) => (
+              <li key={i} className="relative pb-5 last:pb-0">
+                <span aria-hidden className="absolute -left-[31px] top-1 grid h-4 w-4 place-items-center rounded-full bg-forest" />
+                <p className="text-[15px] text-ink">{what}</p>
+                {when && <p className="text-[13px] text-ink-2">{when}</p>}
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <dl className="mt-8 divide-y divide-line rounded-[16px] bg-card text-[15px] ring-1 ring-line">
+          <Line k="Item price" v={ckb(p.sale.retail_amount)} />
+          {customer && settled && <Line k="Network fee, paid by the customer" v={ckbFee(customer.fee)} />}
+          <Line k={`To ${brandName}, paid first`} v={settled || p.sale.state === "missed" ? ckb(p.sale.brand_amount) : `${ckb(0)} (not paid)`} strong />
+          <Line k={`To ${storeName}, collected after`} v={settled ? ckb(storeCut) : ckb(0)} />
+          {storeLeg && settled && <Line k={`${storeName}'s fee to pay the brand`} v={`−${ckbFee(storeLeg.fee)}`} />}
+        </dl>
+
+        <h2 className="mt-10 text-[17px] font-medium text-forest">How you can be sure</h2>
+        <ul className="mt-2 divide-y divide-line">
+          <Check ok={iv.brand_invoice.signature_valid && !!iv.brand_invoice.payee_is_brand} title={`${brandName} agreed to this exact sale`}>
+            The brand signed the price, its share and the order before anything was paid.
+          </Check>
+          <Check ok={iv.brand_invoice.payment_hash === iv.retailer_invoice.payment_hash} title={`${storeName} couldn't collect without paying the brand first`}>
+            The store&apos;s payment request is locked to the brand&apos;s. Only the brand can unlock it, and only after being paid.
+          </Check>
+          <Check ok={iv.preimage ? !!browserCheck : null} title={iv.preimage ? "The brand's payment went through" : "The brand was never paid, so the store couldn't collect"}>
+            {iv.preimage
+              ? `The brand released its unlock code, and your browser just checked that it fits the lock${browserCheck === null ? " (checking…)" : browserCheck ? "." : " — it does not match."}`
+              : "No unlock code was released."}
+          </Check>
+        </ul>
+
+        <div className="mt-8 flex flex-wrap gap-3 print:hidden">
+          <Button onClick={() => window.print()}>Print or save as PDF</Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              navigator.clipboard?.writeText(window.location.href).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              })
+            }
+          >
+            {copied ? "Link copied" : "Copy link to this receipt"}
+          </Button>
+        </div>
+
+        <Disclosure summary="Technical evidence, for checking it yourself" className="mt-12 print:hidden">
+          <div className="space-y-8">
+            <div>
+              <div className="flex flex-wrap items-center gap-3">
+                <h3 className="text-[15px] font-medium text-forest">Checks anyone can repeat</h3>
+                <Tier kind="verifiable" />
+              </div>
+              <ul className="mt-2 space-y-2 text-[13px] text-ink-2">
+                <li>
+                  Brand&apos;s signing key <span className="font-mono">{short(iv.brand_invoice.payee, 10, 6)}</span> matches its registered key; signed amount {ckb(iv.brand_invoice.amount)}.
+                </li>
+                <li>
+                  Store&apos;s signing key <span className="font-mono">{short(iv.retailer_invoice.payee, 10, 6)}</span>; amount {ckb(iv.retailer_invoice.amount)}.
+                </li>
+                <li>
+                  Shared payment lock (hash) <Hash value={p.sale.payment_hash} />; unlock code (preimage) <Hash value={iv.preimage} />, SHA-256 recomputed in this browser.
+                </li>
+                <li>
+                  Signatures checked by an uninvolved Fiber node ({iv.verifier_node}). To check them yourself, run <span className="font-mono">parse_invoice</span> on the two
+                  invoices below with any Fiber node, or <span className="font-mono">tools/invoice-check</span> from the repository.
+                </li>
+              </ul>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-3">
+                <h3 className="text-[15px] font-medium text-forest">What each Fiber node reports</h3>
+                <Tier kind="node" />
+              </div>
+              <ul className="mt-2 space-y-1 text-[13px] text-ink-2">
+                <li>Brand&apos;s node: payment request {val(nr.brand_node_invoice) ?? "unreachable"}</li>
+                <li>
+                  Store&apos;s node: payment to the brand {storeLeg?.status ?? "not started"}
+                  {storeLeg ? `, fee ${ckbFee(storeLeg.fee)}` : ""}
+                </li>
+                <li>Store&apos;s node: customer&apos;s payment request {val(nr.store_node_invoice) ?? "unreachable"}</li>
+                <li>
+                  Customer&apos;s wallet: payment {customer?.status ?? "none"}
+                  {customer ? `, fee ${ckbFee(customer.fee)}` : ""}
+                  {p.sale.state === "refunded" && customer?.status === "Failed" ? " (Failed means the held payment was returned)" : ""}
+                </li>
+              </ul>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-3">
+                <h3 className="text-[15px] font-medium text-forest">Tillshare&apos;s timeline</h3>
+                <Tier kind="log" />
+              </div>
+              <ol className="mt-2 space-y-1 text-[13px]">
+                {log.events.map((e, i) => (
+                  <li key={i} className="grid grid-cols-[72px_1fr] gap-3">
+                    <span className="num text-ink-2">+{ms(e.at - log.events[0]!.at)}</span>
+                    <span className="text-ink">
+                      {EVENT[e.type] ?? e.type}
+                      {typeof e.data.failure === "string" ? `: ${e.data.failure}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              {(
+                [
+                  ["Brand's signed payment request", p.artifacts.brand_invoice],
+                  ["Store's payment request", p.artifacts.retailer_invoice],
+                ] as const
+              ).map(([l, v]) => (
+                <div key={l} className="rounded-xl p-3 ring-1 ring-line">
+                  <p className="text-[12px] text-ink-2">{l}</p>
+                  <p className="mt-1 break-all font-mono text-[11px] leading-relaxed text-ink">{v}</p>
+                </div>
+              ))}
+            </div>
+            <a href={`${API}/api/proof/${hash}`} target="_blank" rel="noreferrer" className="inline-block text-[13px] text-forest underline underline-offset-4">
+              Raw data for developers (JSON)
+            </a>
+          </div>
+        </Disclosure>
+      </section>
     </>
+  );
+}
+
+function Line({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 px-5 py-3">
+      <dt className="text-ink-2">{k}</dt>
+      <dd className={`num ${strong ? "font-medium text-forest" : "text-ink"}`}>{v}</dd>
+    </div>
   );
 }

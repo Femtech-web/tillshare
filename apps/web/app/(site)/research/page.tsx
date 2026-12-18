@@ -22,16 +22,22 @@ const SOURCES = [
     href: "https://www.modernretail.co/operations/as-neighborhood-goods-shuts-down-brands-await-final-payments/",
     note: "Multi-brand retailer closed January 2024; brands said they were owed thousands, one over $10,000. From search summaries.",
   },
+  {
+    id: "S8",
+    name: "Painted Tree Boutiques closure, April 2026",
+    href: "https://www.wsmv.com/2026/04/14/painted-tree-boutiques-closures-leave-hundreds-vendors-scrambling/",
+    note: "Closed every location by email; vendors' unpaid sales for the month become bankruptcy claims (one vendor: $700). From news summaries.",
+  },
   { id: "S4", name: "Rue Saint Paul consignment FAQ", href: "https://ruestpaul.com/pages/consignmentfaq", note: "60% to partner, monthly payouts, returns netted from the payout. Partly read." },
   { id: "S5", name: "ConsignCloud consignor management", href: "https://consigncloud.com/features/consignor-management", note: "Tracks balances, batches payouts by cash, check or ACH, consignor login." },
 ];
 
 const FINDINGS = [
-  { k: "Sold, but not paid", q: "“I was able to see that they were selling, but I was not getting paid for them.”", s: "S1", fix: "The store can't collect until the brand's node is paid. Nothing is owed for a sold item." },
-  { k: "The store holds the money", q: "“Ash controlled all the money, and we didn't have access to that.”", s: "S1", fix: "The brand's balance comes from its own node, not the store's records." },
+  { k: "Sold, but not paid", q: "“I was able to see that they were selling, but I was not getting paid for them.”", s: "S1", fix: "The store can't collect until the brand is paid. Nothing is owed for a sold item." },
+  { k: "The store holds the money", q: "“Ash controlled all the money, and we didn't have access to that.”", s: "S1", fix: "The brand's balance comes from its own payment account, not the store's records." },
   { k: "Payouts are batched monthly", q: "Payouts “processed every seventh of the month.”", s: "S1, S4", fix: "Each sale settles in about a second; the share is spendable at once." },
   { k: "Makers run on thin cash", q: "“I live paycheck to paycheck.”", s: "S1", fix: "Pay the supplier from proceeds and restock the shop in one action." },
-  { k: "Software tracks the debt", q: "Vendors watched an invoice portal show what they were owed.", s: "S1, S5", fix: "Statements on both sides, reconciled from the nodes, with nothing outstanding." },
+  { k: "Software tracks the debt", q: "Vendors watched an invoice portal show what they were owed.", s: "S1, S5", fix: "Statements on both sides, confirmed with each payment account, with nothing outstanding." },
 ];
 
 const STATUS: [string, string, boolean][] = [

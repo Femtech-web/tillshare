@@ -179,7 +179,7 @@ function Inner({ endpoint, session, perspective, anchor = "activity" }: { endpoi
           ) : perspective === "store" ? (
             "No sales yet. Create a checkout above to make the first one."
           ) : (
-            "No sales yet. When a store sells your item, it appears here as soon as your node is paid."
+            "No sales yet. When a store sells your item, it appears here as soon as you're paid."
           )}
         </div>
       )}
@@ -275,15 +275,15 @@ function Rows({ loading }: { loading?: boolean }) {
 
 const EXPLAIN: Record<string, string> = {
   settled: "The brand was paid its share first, then the store collected the sale.",
-  refunded: "The brand couldn't be paid, so the store never collected. The customer's payment was released, confirmed by the store's node.",
+  refunded: "The brand couldn't be paid, so the store never collected. The customer's payment was released, confirmed by the store's payment account.",
   expired: "The customer never paid. The reserved unit went back on the shelf.",
   blocked: "The checkout was stopped before any money moved.",
   missed: "The brand was paid, but the customer's payment expired before the store collected. The store bears that loss.",
   awaiting_payment: "Waiting for the customer to pay. Unpaid checkouts expire after 15 minutes.",
   held: "The customer's payment is held at the store; the brand is paid next.",
-  paying_brand: "The store is paying the brand. If the node can't confirm the outcome yet, the sale waits rather than guessing.",
+  paying_brand: "The store is paying the brand. If the payment system can't confirm the outcome yet, the sale waits rather than guessing.",
   brand_paid: "The brand is paid. The store collects next; cancellation is no longer possible.",
-  refunding: "The brand couldn't be paid. Releasing the customer's payment; marked refunded once the store's node confirms it.",
+  refunding: "The brand couldn't be paid. Releasing the customer's payment; marked refunded once the store's payment account confirms it.",
 };
 
 function SaleDetail({ sale, perspective, onClose }: { sale: SaleRow | null; perspective: "store" | "brand"; onClose: () => void }) {
@@ -311,7 +311,7 @@ function SaleDetail({ sale, perspective, onClose }: { sale: SaleRow | null; pers
               <StatePill state={s.state} />
             </div>
             <p className="mt-3 text-[14px] leading-relaxed text-ink">{EXPLAIN[s.state]}</p>
-            {s.failure && <p className="mt-2 text-[13px] text-ink-2">Node message: {s.failure}</p>}
+            {s.failure && <p className="mt-2 text-[13px] text-ink-2">Details: {s.failure}</p>}
           </div>
 
           <div>
@@ -324,7 +324,7 @@ function SaleDetail({ sale, perspective, onClose }: { sale: SaleRow | null; pers
               {l && <Line k="…less the store's fee to pay the brand" v={ckbFee(l.store_fee)} />}
               {heldAt && settledAt && <Line k="Payment held to complete" v={ms(settledAt - heldAt)} />}
             </dl>
-            {s.state === "settled" && !l && <p className="mt-2 text-[12px] text-ink-2">Node reconciliation pending; figures shown are the signed terms.</p>}
+            {s.state === "settled" && !l && <p className="mt-2 text-[12px] text-ink-2">Still being confirmed; the figures shown are the agreed terms.</p>}
           </div>
 
           <div>
@@ -342,7 +342,7 @@ function SaleDetail({ sale, perspective, onClose }: { sale: SaleRow | null; pers
               </div>
               {sale?.brand_node_status && (
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-ink-2">Brand&apos;s node reports</dt>
+                  <dt className="text-ink-2">Brand&apos;s account shows</dt>
                   <dd>{NODE_STATUS[sale.brand_node_status] ?? sale.brand_node_status}</dd>
                 </div>
               )}
@@ -369,7 +369,7 @@ function SaleDetail({ sale, perspective, onClose }: { sale: SaleRow | null; pers
             </Button>
           )}
           <p className="text-[12px] text-ink-2">
-            The proof page checks the brand&apos;s signature and the released payment secret, and shows what each node reports.{" "}
+            The proof page checks the brand&apos;s signature and the released payment secret, and shows what each party&apos;s payment account reports.{" "}
             <Link href="/proof" className="underline underline-offset-4">
               How proofs work
             </Link>

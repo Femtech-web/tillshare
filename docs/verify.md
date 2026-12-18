@@ -36,6 +36,7 @@ The verifier needs Python 3 (standard library only) and the public CKB testnet R
 | Outcomes: settled, refunded | Node | Repeated from the nodes' statuses, not verified |
 | Which node identity owns which address | Declared | Fiber's invoice-signing key isn't its funding key |
 | The checks can fail | Self-test | `--tamper` changes the brand's share and swaps an invoice in a copy; the run must fail |
+| Corrupted evidence is rejected | Self-test | `--corrupted docs/results/testnet/batch/corrupted` runs seven altered bundles (swapped invoice, wrong secret, edited invoice, swapped closing transaction, inflated fee, wrong brand key, overstated funding); each must be rejected |
 
 **Limit:** closing balances prove totals per channel, not the order of individual payments. The four nodes in the batch are ours.
 

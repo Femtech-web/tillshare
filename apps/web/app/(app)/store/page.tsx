@@ -37,9 +37,9 @@ interface Overview {
 const NEXT: Record<string, string> = {
   awaiting_payment: "Checkout open. No customer money has moved; it expires by itself after 15 minutes.",
   held: "Customer payment held. The brand is paid next, or the payment is released if that's unsafe.",
-  paying_brand: "Paying the brand. If the node can't confirm the outcome yet, the sale waits rather than guessing.",
-  brand_paid: "Brand paid. Only collection can follow; the node refuses cancellation.",
-  refunding: "The brand couldn't be paid. Releasing the customer's payment; marked refunded once your node confirms it.",
+  paying_brand: "Paying the brand. If the payment system can't confirm the outcome yet, the sale waits rather than guessing.",
+  brand_paid: "Brand paid. Only collection can follow; it can no longer be cancelled.",
+  refunding: "The brand couldn't be paid. Releasing the customer's payment; marked refunded once your payment account confirms it.",
 };
 
 export default function Store() {
@@ -150,7 +150,7 @@ export default function Store() {
     >
       {err && !o && (
         <div className="mt-6">
-          <ErrorState message={`Couldn't reach the store's node: ${err}`} onRetry={load} />
+          <ErrorState message={`Couldn't reach the store's payment account: ${err}`} onRetry={load} />
         </div>
       )}
       {actionErr && (
@@ -182,21 +182,21 @@ export default function Store() {
         />
         <Balance kind="Running total" label="Paid to brands" value={o ? ckb(o.totals.paid_to_brands) : <Skeleton className="h-8 w-32" />} note="Each paid before you collected that sale" />
         <Balance
-          kind="Channel balance now"
+          kind="Balance now"
           label="Available to pay brands"
           value={o ? ckb(freeOut.toString()) : <Skeleton className="h-8 w-32" />}
           note={o ? `Your funds on testnet, less ${ckb(o.capacity.reserved.outbound)} reserved for open checkouts` : undefined}
         />
         <Balance
-          kind="Channel capacity now"
+          kind="Capacity now"
           label="Room for customer payments"
           value={o ? ckb(o.capacity.inbound) : <Skeleton className="h-8 w-32" />}
-          note="How much more your node can receive right now"
+          note="How much more you can receive right now"
         />
       </div>
 
       <div className="mt-8 grid gap-6 2xl:grid-cols-[1.4fr_1fr]">
-        <Panel id="sell" title="Sell consigned stock" aside={<span className="text-[12px] text-ink-2">Each checkout is signed by the brand&apos;s node</span>}>
+        <Panel id="sell" title="Sell consigned stock" aside={<span className="text-[12px] text-ink-2">The brand approves each checkout</span>}>
           {cs && created && (
             <div className="mb-6 grid gap-5 rounded-[14px] bg-forest p-5 text-ivory sm:grid-cols-[auto_1fr] sm:items-start" aria-live="polite">
               <div className="w-fit rounded-lg bg-ivory p-2">
@@ -288,7 +288,7 @@ export default function Store() {
                   <div className="mt-2 flex items-center justify-between text-[12px] text-ink-2">
                     <span>unchanged for {ms(s.age_ms)}</span>
                     <Button variant="link" className="text-[12px]" onClick={() => recheck(s.id)}>
-                      Re-check with the node
+                      Check again
                     </Button>
                   </div>
                 </li>
@@ -369,7 +369,7 @@ export default function Store() {
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-[12px] text-ink-2">Figures are read back from the nodes after each sale completes. Statements list every completed sale with its fees.</p>
+        <p className="mt-4 text-[12px] text-ink-2">Figures are confirmed with each payment account after every sale. Statements list every completed sale with its fees.</p>
       </Panel>
 
       <Panel id="activity" title="Sales history" className="mt-6">

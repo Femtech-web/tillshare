@@ -116,7 +116,7 @@ export function StorePreview() {
           )}
         </tbody>
       </table>
-      <p className="mt-4 text-[12px] text-ink-2">Every row is a settled sale, reconciled from the nodes. Export it as CSV.</p>
+      <p className="mt-4 text-[12px] text-ink-2">Every row is a completed sale, confirmed with each payment account. Export it as CSV.</p>
       <p className="mt-3 text-[12px] text-forest group-hover:underline">Open the store workspace →</p>
     </Link>
   );

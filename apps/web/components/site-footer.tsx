@@ -3,13 +3,13 @@ import { Wordmark } from "./brand-mark";
 
 export function SiteFooter() {
   return (
-    <footer className="on-dark bg-forest text-ivory">
+    <footer className="on-dark bg-forest text-ivory print:hidden">
       <div className="mx-auto grid max-w-[1280px] gap-12 px-5 py-16 md:grid-cols-[1.5fr_1fr_1fr_1fr] md:px-8">
         <div>
           <Wordmark tone="ivory" />
           <p className="mt-5 max-w-sm text-[14px] leading-relaxed text-ivory/70">
             Consignment checkout on Fiber Network. Running as a testnet pilot with test CKB. Every business in the demo is fictional and operated by
-            Tillshare; pilot brands you create settle on Tillshare&apos;s pilot node.
+            Tillshare; pilot brands you create share a payment account run by Tillshare.
           </p>
         </div>
         <div className="space-y-2.5 text-[14px]">

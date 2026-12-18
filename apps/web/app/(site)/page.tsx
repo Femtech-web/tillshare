@@ -5,14 +5,14 @@ import { BrandPreview, LiveStrip, StorePreview } from "@/components/live-preview
 import { Button } from "@/components/ui";
 
 const STEPS = [
-  { t: "The brand authorizes the sale", b: "Its own payment node signs the price, its share, the store and the order. That also reserves the item." },
+  { t: "The brand authorizes the sale", b: "Its own payment account signs the price, its share, the store and the order. That also reserves the item." },
   { t: "The customer pays once", b: "They pay the full price. The money is held at the store, which can't collect it yet." },
   { t: "The brand is paid, then the store collects", b: "The store pays the brand's share first. Only that payment unlocks the rest of the sale for the store." },
 ];
 
 const FAILURES = [
-  { when: "The brand can't be paid", then: "The store can't collect. The customer's payment is released automatically, and the sale is marked refunded once the store's node confirms it." },
-  { when: "The brand's node is offline", then: "The checkout is refused before the customer pays. The store's other brands keep selling." },
+  { when: "The brand can't be paid", then: "The store can't collect. The customer's payment is released automatically, and the sale is marked refunded once the store's payment account confirms it." },
+  { when: "The brand's payment account is offline", then: "The checkout is refused before the customer pays. The store's other brands keep selling." },
   { when: "The store doesn't collect in time", then: "The brand keeps the share it was already paid. The customer's payment is released, and the store bears the loss." },
 ];
 
@@ -139,7 +139,7 @@ export default function Home() {
                   <span className="text-ivory">Paid at the moment of sale.</span> Your share arrives before the shop can touch the rest.
                 </li>
                 <li>
-                  <span className="text-ivory">Your own record.</span> Sales and your balance come from your payment node, not the shop&apos;s books.
+                  <span className="text-ivory">Your own record.</span> Sales and your balance come from your own payment account, not the shop&apos;s books.
                 </li>
                 <li>
                   <span className="text-ivory">Spend it straight away.</span> Pay your supplier from your proceeds, then put new stock back on the shelf.
@@ -188,7 +188,7 @@ export default function Home() {
             <LiveStrip />
           </div>
           <p className="mt-8 max-w-[70ch] text-[14px] leading-relaxed text-ivory/75">
-            Live figures from CKB testnet, read back from the payment nodes. Every sale has a public receipt. Tillshare hasn&apos;t been used by real businesses yet; see{" "}
+            Live figures from CKB testnet, confirmed with each business&apos;s payment account. Every sale has a public receipt. Tillshare hasn&apos;t been used by real businesses yet; see{" "}
             <Link href="/proof#limits" className="text-citron underline underline-offset-4">
               what this does and doesn&apos;t show
             </Link>{" "}

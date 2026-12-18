@@ -75,16 +75,16 @@ const SCENARIOS: { kind: string; title: string; type: string; tests: string; exp
     expected: "The store can't pay the brand, so it never collects; the customer's payment is released.",
     actual: (r) =>
       r.state === "refunded"
-        ? `Brand payment failed; customer's payment released${r.release_verified_ms ? `, confirmed by the store's node ${ms(r.release_verified_ms as number)} after the sale started` : ""}. The store collected nothing.`
+        ? `Brand payment failed; customer's payment released${r.release_verified_ms ? `, confirmed by the store's payment account ${ms(r.release_verified_ms as number)} after the sale started` : ""}. The store collected nothing.`
         : `Ended as ${String(r.state)}.`,
     earlier:
-      "One early run stopped at its pre-check because a previous failure had left a route limit in the node's memory; the scenario now sells a dedicated item over its own channel. Two runs on 18 Dec stayed at “refunding”: the stricter release check waited for the store's node to stop listing the customer's payment, but Fiber keeps an acknowledged removal listed until the channel's next update. The check now accepts an acknowledged removal.",
+      "One early run stopped at its pre-check because a previous failure had left a route limit in Fiber's route memory; the scenario now sells a dedicated item over its own channel. Two runs on 18 Dec stayed at “refunding”: the stricter release check waited for the store's node to stop listing the customer's payment, but Fiber keeps an acknowledged removal listed until the channel's next update. The check now accepts an acknowledged removal.",
   },
   {
     kind: "brand-offline-continuity",
     title: "One brand offline",
     type: "Refuses an unsafe payment",
-    tests: "One brand's node is offline while the store keeps selling.",
+    tests: "One brand's payment account is offline while the store keeps selling.",
     expected: "That brand's checkout is refused before the customer pays; the other brand keeps selling.",
     actual: (r) => {
       const other = r.other_brand as { state?: string; ms?: number } | undefined;
@@ -98,7 +98,7 @@ const SCENARIOS: { kind: string; title: string; type: string; tests: string; exp
     tests: "A brand pays its own supplier from sale proceeds.",
     expected: "The supplier is paid over Fiber, and the brand's room to receive new sales grows by the same amount.",
     actual: (r) => `Paid ${ckb(r.amount as string)} (fee ${ckbFee(r.fee as string)}); room to receive grew from ${ckb(r.receivable_before as string)} to ${ckb(r.receivable_after as string)}.`,
-    earlier: "An earlier run read the balance before the channel had updated and reported no change. It now waits for the node to confirm the new balance.",
+    earlier: "An earlier run read the balance before the channel had updated and reported no change. It now waits for the payment account to confirm the new balance.",
   },
   {
     kind: "burst",
@@ -195,20 +195,20 @@ export default function Proof() {
           Don&apos;t take our <span className="accent">word</span> for it.
         </h1>
         <p className="mt-5 max-w-[60ch] text-[17px] leading-relaxed text-ink-2">
-          Every number here comes from real Fiber payments on CKB testnet, read back from the nodes that made them. Every sale has a public receipt you can check yourself.
+          Every number here comes from real Fiber payments on CKB testnet, confirmed with the payment accounts that made them. Every sale has a public receipt you can check yourself.
         </p>
 
         <dl className="mt-10 grid gap-x-8 gap-y-8 border-y border-line py-8 sm:grid-cols-2 lg:grid-cols-4">
           <Summary value={m ? m.settled : null} label="Sales completed" note="Customer purchases where the brand was paid, then the store collected." />
           <Summary
             value={m && confirmed !== null ? `${confirmed} of ${m.settled}` : null}
-            label="Confirmed by the brand's node"
-            note="For each completed sale, the brand's own node reports its share as Paid."
+            label="Confirmed by the brand's own account"
+            note="For each completed sale, the brand's own payment account shows its share as paid."
           />
           <Summary
             value={m ? (m.counts.refunded ?? 0) : null}
             label="Payments refunded"
-            note={`Marked refunded only after the store's node confirmed the money was released.${m?.counts.missed ? ` ${m.counts.missed} missed collection.` : ""}`}
+            note={`Marked refunded only after the store's payment account confirmed the money was released.${m?.counts.missed ? ` ${m.counts.missed} missed collection.` : ""}`}
           />
           <Summary
             value={runs.length ? `${latestPassed} of ${SCENARIOS.length}` : null}
@@ -225,7 +225,7 @@ export default function Proof() {
           </p>
         )}
         <p className="mt-2 text-[14px] text-ink-2">
-          Don&apos;t want to rely on our nodes?{" "}
+          Don&apos;t want to rely on our records?{" "}
           <a href="#independent" className="text-forest underline underline-offset-4">
             See the batch anyone can re-check from public CKB data
           </a>
@@ -268,7 +268,8 @@ export default function Proof() {
               <Term t="Sale">One customer buying one item at the store.</Term>
               <Term t="Payment">Money moving between two parties over Fiber. Every sale has two: customer to store, and store to brand, linked by one lock.</Term>
               <Term t="Scenario">A scripted test on testnet. Some are meant to fail a payment, to show nothing unsafe happens.</Term>
-              <Term t="Proof">A page for one sale: the brand&apos;s signed terms, the released secret, and what each node reports.</Term>
+              <Term t="Proof">A page for one sale: the brand&apos;s signed terms, the released secret, and what each payment account reports.</Term>
+              <Term t="Payment account">A business&apos;s own Fiber node: the software that holds its money and makes and receives its payments.</Term>
             </dl>
           </div>
         </div>
@@ -281,7 +282,7 @@ export default function Proof() {
             <Tier kind="node" />
           </div>
           <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-ink-2">
-            After each sale completes, Tillshare asks the store&apos;s, the brand&apos;s and the customer wallet&apos;s nodes what actually moved, and records their answers. These
+            After each sale completes, Tillshare asks the store&apos;s, the brand&apos;s and the customer&apos;s payment accounts what actually moved, and records their answers. These
             are those answers, summed over {m?.settled ?? "—"} completed sales.
           </p>
 
@@ -307,9 +308,9 @@ export default function Proof() {
               {m?.checks &&
                 (
                   [
-                    [m.checks.store_invoice_paid, "store invoices read Paid on the store's own node"],
-                    [m.checks.price_matches_store_node, "prices on the store node's invoices match the price Tillshare recorded"],
-                    [m.checks.share_matches_brand_node, "brand shares on the brand node's signed invoices match the agreed share Tillshare recorded"],
+                    [m.checks.store_invoice_paid, "store invoices marked paid in the store's own payment account"],
+                    [m.checks.price_matches_store_node, "prices in the store's payment account match the price Tillshare recorded"],
+                    [m.checks.share_matches_brand_node, "brand shares in the brand's signed requests match the agreed share Tillshare recorded"],
                   ] as const
                 ).map(([n, label]) => (
                   <li key={label}>
@@ -349,7 +350,7 @@ export default function Proof() {
                 </p>
                 <p>
                   Earlier versions of this page added up fees recorded when payments were sent, before they finished, which understated customer fees. Every figure is now
-                  read back from the nodes after the sale completes.
+                  read back from the payment accounts after the sale completes.
                 </p>
                 <p>
                   Raw data:{" "}
@@ -466,6 +467,60 @@ export default function Proof() {
               {failures} failed runs are kept in the history and in the archived evidence. In none did a store collect without paying the brand.
             </p>
           )}
+        </section>
+
+        <section id="stress" className="mt-24 scroll-mt-24">
+          <h2 className="display text-[32px] text-forest md:text-[40px]">Pushed until something breaks</h2>
+          <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-ink-2">
+            Real payments on the test network, with things deliberately going wrong. Each result was read from the payment accounts involved.
+          </p>
+          <ul className="mt-6 divide-y divide-line border-y border-line text-[14px]">
+            {(
+              [
+                [
+                  "Two tills, one last item",
+                  "Two checkouts for the last unit, sent at the same instant, 8 times. Every time exactly one got the item and the other was turned away before paying. Six winners paid, and each brand was paid exactly once. Two walked away; their units came back after 15 minutes, and one was sold again.",
+                  "/evidence/last-unit-race-20261218.jsonl",
+                ],
+                [
+                  "The store's payment system goes down mid-sale",
+                  "Stopped right after the customer paid. The sale waited instead of refunding, then completed when it came back. A lost response and a restart of Tillshare itself also ended in a completed sale.",
+                  "/evidence/engine-faults-20261218.jsonl",
+                ],
+                [
+                  "The brand holds back for 16 minutes",
+                  "The brand received the store's payment, waited 16.5 minutes and went briefly offline before releasing it. The customer's payment stayed safely held, and the store collected afterwards.",
+                  "/evidence/hold-expiry-20261218.jsonl",
+                ],
+                [
+                  "Tampered evidence",
+                  "Seven altered copies of the independent check (a changed share, a swapped receipt, an edited payment request, a wrong secret and others). The checker rejected all seven.",
+                  null,
+                ],
+              ] as const
+            ).map(([t, b, href]) => (
+              <li key={t} className="grid gap-1 py-4 md:grid-cols-[1fr_2fr] md:gap-8">
+                <p className="text-ink">
+                  <span aria-hidden className="text-moss">
+                    ✓{" "}
+                  </span>
+                  {t}
+                </p>
+                <p className="text-ink-2">
+                  {b}{" "}
+                  {href && (
+                    <a href={href} className="text-forest underline underline-offset-4">
+                      Log
+                    </a>
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[13px] text-ink-2">
+            Not shown live: a store failing to collect after paying the brand (it needs a wait of more than 12 hours; covered by automated tests), and participants run by
+            anyone other than us.
+          </p>
         </section>
 
         <section id="network" className="mt-24 scroll-mt-24">
@@ -617,7 +672,7 @@ type Bundle = {
 const KIND_LABEL: Record<string, string> = {
   PUBLIC: "Public CKB data",
   CRYPTO: "Signed Fiber artifacts",
-  NODE: "Reported by our nodes",
+  NODE: "Reported by our payment accounts",
   DECLARED: "Stated by us",
   TESTS: "Automated tests only",
   "SELF-TEST": "Self-test",
@@ -651,7 +706,7 @@ function IndependentCheck() {
         <Tier kind="chain" />
       </div>
       <p className="mt-3 max-w-[64ch] text-[15px] leading-relaxed text-ink-2">
-        We started four new testnet nodes (a customer, a store, a brand and its supplier), opened three channels between them, and ran one sale, one supplier payment and one
+        We set up four new payment accounts on the test network (a customer, a store, a brand and its supplier), opened three channels between them, and ran one sale, one supplier payment and one
         checkout that fails on purpose. Then we closed the channels. Anyone can compare what each party had when the channels opened and closed, using public CKB data.
       </p>
       <dl className="mt-8 grid gap-px overflow-hidden rounded-[18px] bg-line ring-1 ring-line sm:grid-cols-2 lg:grid-cols-4">
@@ -674,7 +729,7 @@ function IndependentCheck() {
       <p className="mt-2 max-w-[70ch] text-[13px] text-ink-2">
         What this does and doesn&apos;t prove: the closing balances prove how much each party gained or paid in total. Combined with the signed payment requests and the brand&apos;s
         released secret, they match exactly one sale, one supplier payment and no payment for the failed checkout. They don&apos;t show the order of payments on their own, and
-        these four nodes are also run by us.
+        these four accounts are also run by us.
       </p>
       <Disclosure summary="Every check, the transactions and how to re-run it" className="mt-5">
         <div className="space-y-6 text-[13px]">
@@ -769,7 +824,7 @@ const CLAIMS: [string, string[]][] = [
   [
     "Demonstrated on testnet",
     [
-      "On every completed sale, the brand was paid before the store collected, confirmed by the brand's own node.",
+      "On every completed sale, the brand was paid before the store collected, confirmed by the brand's own payment account.",
       "Tampered checkouts are refused before the customer pays.",
       "If the brand can't be paid after the customer pays, the customer's payment is released and the store collects nothing.",
       "An offline brand's sales are refused before payment while other brands keep selling.",
@@ -784,7 +839,7 @@ const CLAIMS: [string, string[]][] = [
     [
       "The hosted product on CKB testnet with test CKB, and seven unmodified Fiber v0.10.1 nodes, all operated by Tillshare.",
       "Pilot brands that persist, sell through Common Room, and see their sales and statements.",
-      "A custodial demo wallet for customers, and a verify kit for paying from your own Fiber node.",
+      "A custodial demo wallet for customers, and a verify kit for paying from your own Fiber wallet.",
     ],
   ],
   [
@@ -801,15 +856,15 @@ const CLAIMS: [string, string[]][] = [
     [
       "Sales outside a verified checkout: a store can still take cash, or show an invoice that skips the checks.",
       "After paying the brand, the store must collect before the customer's payment expires (about 16 hours here), or it bears the loss.",
-      "A brand needs an always-online node; an offline brand's sales pause.",
+      "A brand's payment account must be online; an offline brand's sales pause.",
       "A store can have only as many brand payments in flight as its channel can fund.",
-      "After a failed payment, a Fiber node avoids that route for about 30 minutes, which can cause refusals.",
+      "After a failed payment, Fiber avoids that route for about 30 minutes, which can cause refusals.",
     ],
   ],
   [
     "Needed before a real commercial pilot",
     [
-      "Brands running their own node, or a hosted one they control, and publishing their own keys.",
+      "Brands running their own payment account, or a hosted one they control, and publishing their own keys.",
       "Real accounts and authentication; today workspaces use browser tokens.",
       "A stable-value asset and mainnet, and a returns flow after a sale completes.",
       "A security audit of the settlement service.",

@@ -173,7 +173,7 @@ export function CheckRow({ c }: { c: Check }) {
 export function Tier({ kind }: { kind: "verifiable" | "node" | "log" | "chain" }) {
   const copy = {
     verifiable: ["Anyone can check", "bg-moss-2 text-moss"],
-    node: ["Reported by a node", "bg-amber-2 text-amber"],
+    node: ["From our payment records", "bg-amber-2 text-amber"],
     log: ["Tillshare's own record", "bg-ivory-2 text-ink-2"],
     chain: ["On CKB testnet", "bg-citron-2 text-forest"],
   }[kind];

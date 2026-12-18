@@ -37,7 +37,8 @@ Each finding links to its data and to the check that re-reads it.
 2. **A complete sale, checked without trusting us.** Four new nodes, three new channels, one sale, one supplier payment and one checkout that fails on purpose, then the channels close. The closing transactions on CKB show each party's exact gain or cost, and those match the signed invoices to the shannon. [The batch, step by step](#one-sale-checked-on-chain) · [`scripts/verify/verify.py`](scripts/verify/verify.py)
 3. **Failures end safely.** Five tampered checkouts were refused before payment. A brand that fails after the customer pays leads to a refund, confirmed by the store's node about 1.2 s after the sale started. An offline brand is refused before payment while other brands keep selling. [Scenarios](https://tillshare-two.vercel.app/proof#scenarios)
 4. **A brand holding back its secret doesn't put the customer at risk.** On the live testnet nodes a brand received the store's payment, held its secret for 16.5 minutes and went offline. It then released the secret while disconnected. The customer's payment stayed held throughout, and the store collected once the brand reconnected. [Log](docs/results/testnet/experiments/hold-expiry-20261218.jsonl) · [script](scripts/experiments/hold-expiry.ts)
-5. **Failures are kept, not hidden.** Six earlier scenario runs failed, and each stays in the history with its cause and fix. One mistake of ours was corrected by experiment ([below](#checked-and-attacked)).
+5. **The last unit can't be sold twice, and the system survives faults.** Two tills raced for one remaining item 8 times on the live service. Every time exactly one got it, the other was turned away before paying, and abandoned units came back after 15 minutes. Tillshare's own engine was also run on real Fiber nodes with faults: the store's payment system stopped mid-sale, a response was lost, and Tillshare restarted. Every sale ended correctly. [Report](docs/results/testnet/experiments/README.md)
+6. **Failures are kept, not hidden.** Six earlier scenario runs failed, and each stays in the history with its cause and fix. One mistake of ours was corrected by experiment ([below](#checked-and-attacked)).
 
 ### Measured
 
@@ -84,7 +85,7 @@ Snapshot [`20261218T203140Z`](docs/results/testnet/20261218T203140Z), read from 
 | **Relevance to Fiber** | Built on hold invoices that share one payment hash across two payments. Also uses invoice signatures as authorization, `tlc_expiry_limit`, payment reconciliation from the node, multi-hop routing for the supplier, and cooperative closes for public reconciliation. See [every Fiber feature it uses](#every-fiber-feature-it-uses). |
 | **Technical soundness** | 32 tests, including fault injection. Refunds only on confirmed release. A [hold-expiry experiment](#checked-and-attacked) on live nodes. A [verifier](scripts/verify/verify.py) over public data that is shown to fail on tampered input. |
 | **Market viability** | A documented problem: [Made Cleveland](https://www.news5cleveland.com/news/local-news/former-cleveland-heights-consignment-shop-vendors-say-owner-hasnt-paid-them-in-months) vendors owed up to $1,296.97 each, and brands owed over $10,000 when [Neighborhood Goods](https://www.modernretail.co/operations/as-neighborhood-goods-shuts-down-brands-await-final-payments/) closed. Also a fair [Stripe Connect comparison](docs/research/customer-discovery.md#6-why-a-store-would-say-yes-and-what-it-costs) and a [first-ten-stores plan](#go-to-market). We say plainly that it hasn't been validated with real shops. |
-| **Documentation** | This README, [how to check every number](docs/verify.md), [operations](docs/operations.md), [customer discovery](docs/research/customer-discovery.md), and raw evidence in [`docs/results`](docs/results). |
+| **Documentation** | This README, [how to check every number](docs/verify.md), [live-node test report](docs/results/testnet/experiments/README.md), [security self-review](docs/security-review.md), [readiness and integration contract](docs/readiness.md), [returns design](docs/design/returns.md), [operations](docs/operations.md), [customer discovery](docs/research/customer-discovery.md), and raw evidence in [`docs/results`](docs/results). |
 | **Usefulness** | It removes the money a shop owes its makers, rather than tracking it. Each sale also becomes two or three Fiber payments between businesses that trade again and again. |
 
 ## One sale, checked on-chain
@@ -172,7 +173,9 @@ if (p.status === "Failed") {
 | A tampered checkout: swapped secret, tripled quantity, replay, impostor brand key, edited terms | The wallet refuses all five | Testnet scenario |
 | The brand withdraws after the customer pays | The store's payment is refused; the customer's payment is released | Testnet batch, on-chain |
 | A request to the store's node times out or is unclear | The sale waits and asks again; it's never refunded on a guess | Tests |
-| The store's service crashes after paying the brand | It settles on restart from the node's record | Devnet feasibility run |
+| The store's payment system goes down after the customer pays | The sale waits instead of refunding, then completes | Testnet, live fault test |
+| Tillshare restarts after the brand is paid | The restarted engine collects | Testnet, live fault test |
+| Two tills race for the last unit | Exactly one gets it; the other is turned away before paying | Testnet, 8 live rounds |
 | The store pays the brand but fails to collect in time | The brand keeps its share; the store bears the loss (`missed`) | Tests |
 
 ### Questions you'll ask
@@ -195,11 +198,12 @@ if (p.status === "Failed") {
   - paginated sales search.
 - **A wrong prediction, corrected by experiment.** Reading the fnn source, we expected a store invoice expiring after 15 minutes to cut a customer's hold short. The experiment on the live nodes showed it doesn't: once the invoice has received the payment, fnn ignores that timeout ("When invoice is marked as received, we ignore the hold TLC timeout"). Store invoices now last 24 hours anyway, with unpaid checkouts cancelled at 15 minutes, so safety doesn't rest on that special case.
 - **A figure that couldn't fail, replaced.** An earlier "prices equal brand shares plus margin" line was true by construction, because the margin was derived from it. It now compares Tillshare's records with the store's and the brand's own invoices.
-- **The verifier is tested against itself.** `--tamper` changes the brand's share in a copy of the evidence and confirms the checks fail.
+- **The verifier is tested against itself.** `--tamper` changes the brand's share in a copy of the evidence and confirms the checks fail. `--corrupted docs/results/testnet/batch/corrupted` rejects all seven deliberately corrupted bundles, each by the check it targets.
+- **A self-review, not an audit.** Each risk area (shared secret, expiry, replay, races, duplicates, crashes, refunds, liquidity, operator actions) is listed with what stops it and the evidence: [`docs/security-review.md`](docs/security-review.md).
 
 ## What you still trust
 
-- **Every node is ours.** That includes the demo brands, the shared pilot node for brands created by visitors, the demo customer wallet and the verifier batch's four nodes. A brand running its own node removes this.
+- **Every node is ours.** That includes the demo brands, the shared pilot node for brands created by visitors, the demo customer wallet and the verifier batch's four nodes. A brand running its own node removes this. What an outside brand or customer would need, and why it isn't done yet: [`docs/independent-participant.md`](docs/independent-participant.md).
 - **Testnet only.** Test CKB, fictional demo businesses, workspaces signed with browser tokens rather than accounts, and no audit.
 
 ## Mainnet
@@ -229,7 +233,8 @@ We have researched the problem from public reports and shop terms. **We haven't 
 - **Brands need an always-online node.** An offline brand's sales pause.
 - **Channel capacity caps concurrency.** A store can have only as many brand payments in flight as its channel can fund.
 - **Route avoidance after a failure.** After a failed payment, a Fiber node avoids that route for about 30 minutes.
-- **No returns after a sale completes**, and no stablecoin yet.
+- **No returns after a sale completes.** That's a separate process with new payments, [designed but not built](docs/design/returns.md). No stablecoin yet either.
+- **Production gaps** (accounts, a POS integration contract, stablecoins, key management, audits), each marked as blocking or not: [`docs/readiness.md`](docs/readiness.md).
 
 ## Roadmap
 

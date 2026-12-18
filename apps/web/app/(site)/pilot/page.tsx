@@ -158,8 +158,8 @@ function Pilot() {
             ))}
           </ol>
           <p className="mt-8 border-t border-line pt-5 text-[12px] leading-relaxed text-ink-2">
-            Pilot brands are real, persistent records on CKB testnet. Your workspace is private to this browser for 30 days. Pilot brands share Tillshare's pilot Fiber node,
-            and your balance is a sub-ledger on it; a production brand runs its own node. Sign-in is a browser token, not production authentication.
+            Pilot brands are real, lasting records on the CKB test network. Your workspace stays private to this browser for 30 days. Pilot brands share a payment account
+            run by Tillshare, and your balance is tracked within it; a real brand would have its own. Sign-in is a browser token, not a full account.
           </p>
         </aside>
 
@@ -248,11 +248,11 @@ function Pilot() {
                 </div>
               </div>
               <p className="mt-5 text-[14px] leading-relaxed text-ink-2">
-                Common Room now carries your product. The store can't sell it with a checkout of its own: each sale needs a payment request your node signs, which names your
+                Common Room now carries your product. The store can't sell it with a checkout of its own: each sale needs your approval, which names your
                 share and reserves a unit. The store creates that checkout next.
               </p>
               <Next onClick={openCheckout} disabled={busy}>
-                {busy ? "Your node is signing the checkout…" : "Ring it up at Common Room"}
+                {busy ? "Approving the checkout…" : "Ring it up at Common Room"}
               </Next>
             </Card>
           )}
@@ -296,7 +296,7 @@ function Pilot() {
           {step === 4 && brand && (
             <Card title="Both sides now see the same sale">
               <p className="text-[14px] leading-relaxed text-ink-2">
-                Your workspace shows the share your node received and the unit that left consignment. Common Room's shows the sale, what it paid you, and the margin it kept.
+                Your workspace shows the share you received and the unit that left consignment. Common Room's shows the sale, what it paid you, and the margin it kept.
               </p>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <Link href={`/brands/${brand.id}`} className="rounded-xl bg-citron p-5 text-forest">

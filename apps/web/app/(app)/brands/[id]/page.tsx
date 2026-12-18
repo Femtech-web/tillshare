@@ -120,7 +120,7 @@ export default function Brand() {
       )}
       {o?.offline && (
         <Notice tone="warn" className="mt-6">
-          This brand&apos;s node is offline. Stores can&apos;t open checkouts for its items until it&apos;s back, so no sale can complete without paying it.
+          This brand&apos;s payment account is offline. Stores can&apos;t open checkouts for its items until it&apos;s back, so no sale can complete without paying it.
         </Notice>
       )}
 
@@ -149,8 +149,8 @@ export default function Brand() {
       {o?.earnings && (
         <p className="mt-3 text-[12px] text-ink-2">
           {o.earnings.custody === "pilot-node-subledger"
-            ? "Testnet pilot: your balance is a sub-ledger on Tillshare's shared pilot node, reconciled from that node's paid invoices. A production brand runs its own node or a hosted one it controls."
-            : `Held in this brand's own Fiber channel${o.earnings.channels.length === 1 ? "" : "s"} on CKB testnet.`}
+            ? "Testnet pilot: your balance is kept in a payment account Tillshare runs for pilot brands, worked out from the payments made to you. A real brand would have its own."
+            : `Held in this brand's own payment channel${o.earnings.channels.length === 1 ? "" : "s"} on CKB testnet.`}
         </p>
       )}
 
@@ -183,7 +183,7 @@ export default function Brand() {
             </ul>
           )}
           <p className="mt-4 text-[12px] leading-snug text-ink-2">
-            Stock is counted by your node, not the store. A checkout reserves a unit when your node signs it; an unpaid checkout releases it.
+            Stock is counted on your side, not the store's. A checkout reserves a unit when you approve it; an unpaid checkout releases it.
           </p>
         </Panel>
 
@@ -286,7 +286,7 @@ export default function Brand() {
           </ul>
         )}
         <p className="mt-4 text-[12px] leading-snug text-ink-2">
-          A store can only sell your items through a checkout your node signs, so ending a relationship stops new sales immediately.
+          A store can only sell your items through a checkout you approve, so ending a relationship stops new sales immediately.
         </p>
       </Panel>
     </AppShell>

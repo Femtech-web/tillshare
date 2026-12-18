@@ -27,7 +27,7 @@ interface Kit {
 
 const PROGRESS = [
   { key: "held", label: "Your payment is held", hint: "Locked at the store. It can't be collected yet." },
-  { key: "brand_paid", label: "The brand is paid", hint: "Its node released the payment secret after receiving its share." },
+  { key: "brand_paid", label: "The brand is paid", hint: "It received its share, which unlocks the store's collection." },
   { key: "settled", label: "Purchase complete", hint: "The store used that secret to collect. Your receipt is ready." },
 ];
 const ORDER = ["awaiting_payment", "held", "paying_brand", "brand_paid", "settled"];

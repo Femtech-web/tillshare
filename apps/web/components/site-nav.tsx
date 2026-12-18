@@ -50,7 +50,7 @@ export function SiteNav({ dark = false }: { dark?: boolean }) {
             {net === null ? "checking" : net.ok ? `${net.network} live` : "offline"}
           </span>
           <Link href="/store" className={`hidden rounded-full px-4 py-2 text-[13px] sm:inline-block ${dark ? "text-ivory hover:bg-ivory/10" : "text-forest hover:bg-ivory-2"}`}>
-            Open the app
+            Workspaces
           </Link>
           <Link href="/pilot" className="rounded-full bg-citron px-4 py-2 text-[13px] font-medium text-forest transition hover:brightness-95">
             Set up a test brand
@@ -63,7 +63,7 @@ export function SiteNav({ dark = false }: { dark?: boolean }) {
       </div>
       {open && (
         <nav className={`border-t px-5 pb-5 lg:hidden ${dark ? "border-ivory/15 bg-forest" : "hairline bg-ivory"}`}>
-          {[...LINKS, { href: "/store", label: "Open the app" }].map((l) => (
+          {[...LINKS, { href: "/store", label: "Workspaces" }].map((l) => (
             <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className={`block border-b py-4 text-lg ${dark ? "border-ivory/15 text-ivory" : "hairline"} ${text}`}>
               {l.label}
             </Link>

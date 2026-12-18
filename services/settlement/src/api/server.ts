@@ -54,7 +54,10 @@ function publicSale(id: string) {
 export function buildApi(d: Deps) {
   const app = new Hono();
   app.use("/api/*", cors({ origin: config.corsOrigins.includes("*") ? "*" : config.corsOrigins, allowHeaders: ["content-type", "x-tillshare-session", "x-admin-token"] }));
-  app.onError((e, c) => c.json({ error: e.message.replace(/^[a-z-]+\.[a-z_]+: /, "") }, 400));
+  app.onError((e, c) => {
+    if (e instanceof z.ZodError) return c.json({ error: "That request is not valid. Check the item and quantity (1 to 3)." }, 400);
+    return c.json({ error: e.message.replace(/^[a-z-]+\.[a-z_]+: /, "") }, 400);
+  });
 
   const role = (c: Context): WorkspaceRole | null => readSession(c.req.header("x-tillshare-session"));
   const isAdmin = (c: Context) => !!config.adminToken && c.req.header("x-admin-token") === config.adminToken;

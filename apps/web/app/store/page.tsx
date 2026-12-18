@@ -134,7 +134,7 @@ export default function Store() {
           <p className="eyebrow">Consigned inventory</p>
           {(o?.brands ?? []).map((b) => (
             <div key={b.id} className="mt-6">
-              <div className="flex items-baseline justify-between border-b hairline pb-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b hairline pb-3">
                 <Link href={`/brands/${b.id}`} className="display text-[28px] hover:text-clay">
                   {b.name}
                 </Link>

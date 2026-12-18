@@ -4,7 +4,7 @@
 
 # Tillshare
 
-![Tests](https://img.shields.io/badge/tests-32%20passing-d6f35b)
+![Tests](https://img.shields.io/badge/tests-39%20passing-d6f35b)
 ![Independent check](https://img.shields.io/badge/independent%20check-31%2F31%20from%20public%20CKB%20data-d6f35b)
 ![Fiber](https://img.shields.io/badge/fnn-v0.10.1%20unmodified-0d2a1f)
 ![Live](https://img.shields.io/badge/live-CKB%20testnet-0d2a1f)

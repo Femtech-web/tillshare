@@ -127,7 +127,8 @@ export class SettlementEngine {
 
   private async incomingTlc(hash: string) {
     for (const c of await this.retailer.listChannels(this.hubPubkey)) {
-      const t = c.pending_tlcs.find((x) => x.payment_hash === hash && "Inbound" in x.status);
+      // A removal both sides have acknowledged stays listed until the next commitment, but the funds are already released.
+      const t = c.pending_tlcs.find((x) => x.payment_hash === hash && "Inbound" in x.status && (x.status as { Inbound: string }).Inbound !== "RemoveAckConfirmed");
       if (t) return t;
     }
     return null;

@@ -22,6 +22,7 @@ class FakeNode {
   invoices = new Map<string, { status: string; amount: bigint }>();
   payments = new Map<string, { status: string; preimage?: string; fee: bigint }>();
   inboundTlcs = new Map<string, number>();
+  tlcStatus = new Map<string, string>();
   sendError: Error | null = null;
   getPaymentError: Error | null = null;
   settleError: Error | null = null;
@@ -41,7 +42,7 @@ class FakeNode {
         remote_balance: "0x100000000000",
         offered_tlc_balance: "0x0",
         received_tlc_balance: "0x0",
-        pending_tlcs: [...this.inboundTlcs].map(([hash, expiry]) => ({ id: "0x0", amount: "0x1", payment_hash: hash, expiry: `0x${expiry.toString(16)}`, status: { Inbound: "Committed" } })),
+        pending_tlcs: [...this.inboundTlcs].map(([hash, expiry]) => ({ id: "0x0", amount: "0x1", payment_hash: hash, expiry: `0x${expiry.toString(16)}`, status: { Inbound: this.tlcStatus.get(hash) ?? "Committed" } })),
       },
     ];
   }
@@ -137,7 +138,11 @@ test("a refund is declared only after the held payment has left the store's chan
   db.prepare("UPDATE events SET at = at - 10000 WHERE sale_id = ? AND type = 'paying_brand'").run(s.id);
   await env.engine.advance(s.id);
   assert.equal(getSale(s.id)!.state, "refunding", "TLC still pending, so not refunded yet");
-  env.retailer.inboundTlcs.delete(s.payment_hash);
+  env.retailer.tlcStatus.set(s.payment_hash, "LocalRemoved");
+  await env.engine.advance(s.id);
+  assert.equal(getSale(s.id)!.state, "refunding", "removal not yet acknowledged");
+  // fnn v0.10.1 keeps an acknowledged removal listed until the channel's next commitment.
+  env.retailer.tlcStatus.set(s.payment_hash, "RemoveAckConfirmed");
   await env.engine.advance(s.id);
   assert.equal(getSale(s.id)!.state, "refunded");
 });

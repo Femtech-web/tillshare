@@ -9,7 +9,7 @@
 ### Your products may sit in someone else's store. Your money shouldn't have to.
 **The store can collect a sale only with a secret the brand's node releases after it has been paid.**
 
-[Live app](https://tillshare.vercel.app) · [Set up a test brand](https://tillshare.vercel.app/pilot) · [Make a live purchase](https://tillshare.vercel.app/shop) · [Proof](https://tillshare.vercel.app/proof) · [Check it without trusting us](https://tillshare.vercel.app/proof#independent) · [Research](https://tillshare.vercel.app/research)
+[Live app](https://tillshare-two.vercel.app) · [Set up a test brand](https://tillshare-two.vercel.app/pilot) · [Make a live purchase](https://tillshare-two.vercel.app/shop) · [Proof](https://tillshare-two.vercel.app/proof) · [Check it without trusting us](https://tillshare-two.vercel.app/proof#independent) · [Research](https://tillshare-two.vercel.app/research)
 
 ![Tests](https://img.shields.io/badge/tests-32%20passing-d6f35b)
 ![Independent check](https://img.shields.io/badge/independent%20check-31%2F31%20from%20public%20CKB%20data-d6f35b)
@@ -54,7 +54,7 @@ if (p.status === "Failed") {
 }
 ```
 
-It runs on public CKB testnet today, on unmodified Fiber v0.10.1 nodes. Figures as of 18 Dec 2026; [live figures](https://tillshare.vercel.app/proof):
+It runs on public CKB testnet today, on unmodified Fiber v0.10.1 nodes. Figures as of 18 Dec 2026; [live figures](https://tillshare-two.vercel.app/proof):
 - **44 sales completed, 44 of 44 confirmed `Paid` on the brand's own node**, with a median of 661 ms from the customer's payment being held to the sale completing.
 - **6 sales refunded**, each marked refunded only after the store's node confirmed the money was released.
 - **Six scenarios pass**, including tampered checkouts, a brand failing after the customer pays, and a brand offline. All 6 earlier failed runs are kept and explained.
@@ -79,12 +79,12 @@ It reads a published evidence batch and re-checks it against public CKB testnet 
 | Store | **+3.005 CKB** | 3.00 CKB margin, plus 0.005 CKB for forwarding the supplier payment |
 | Supplier | **+5.000 CKB** | the supplier invoice |
 
-**31 of 31 checks pass, and a copy of the evidence with the brand's share changed is rejected.** The closing balances prove each party's totals. The signatures and the brand's released secret tie those totals to exactly this one sale, one supplier payment and no payment for the failed checkout. They don't show the order of payments by themselves, and these four nodes are also ours. ([Bundle](apps/web/public/evidence/batch-20261218/bundle.json), [output](docs/results/testnet/batch/verify-output.txt), [the six transactions on the explorer](https://tillshare.vercel.app/proof#independent).)
+**31 of 31 checks pass, and a copy of the evidence with the brand's share changed is rejected.** The closing balances prove each party's totals. The signatures and the brand's released secret tie those totals to exactly this one sale, one supplier payment and no payment for the failed checkout. They don't show the order of payments by themselves, and these four nodes are also ours. ([Bundle](apps/web/public/evidence/batch-20261218/bundle.json), [output](docs/results/testnet/batch/verify-output.txt), [the six transactions on the explorer](https://tillshare-two.vercel.app/proof#independent).)
 
 **Five minutes, no wallet:**
-1. **[Set up a test brand](https://tillshare.vercel.app/pilot):** list a product, consign it to the demo store, sell it, and watch your share arrive before the store collects.
-2. **[Proof](https://tillshare.vercel.app/proof):** completed sales, where the money went, six scenarios with expected and actual outcomes, and every failed run.
-3. **[Any sale's receipt](https://tillshare.vercel.app/store#activity):** open a sale in the store's history, then its proof. The proof checks the brand's signature and the released secret.
+1. **[Set up a test brand](https://tillshare-two.vercel.app/pilot):** list a product, consign it to the demo store, sell it, and watch your share arrive before the store collects.
+2. **[Proof](https://tillshare-two.vercel.app/proof):** completed sales, where the money went, six scenarios with expected and actual outcomes, and every failed run.
+3. **[Any sale's receipt](https://tillshare-two.vercel.app/store#activity):** open a sale in the store's history, then its proof. The proof checks the brand's signature and the released secret.
 
 ## How it works
 
@@ -125,7 +125,7 @@ What happens when something goes wrong:
   - engine fault injection: ambiguous send errors, an unreachable node, refunds only after the held payment has left, a late brand success, missed collection, a race for the last unit, and an orphaned reservation;
   - ledger cross-checks;
   - paginated sales search.
-- **Failures are kept.** The six earlier failed scenario runs stay in the history, each with its cause and fix, on [/proof](https://tillshare.vercel.app/proof#scenarios).
+- **Failures are kept.** The six earlier failed scenario runs stay in the history, each with its cause and fix, on [/proof](https://tillshare-two.vercel.app/proof#scenarios).
 - **Self-correction.** An assessment on 18 Dec predicted, from the fnn source, that a store invoice expiring after 15 minutes would cut short the hold on a customer's payment. The real-node experiment showed it doesn't: fnn ignores that timeout once an invoice is received. Store invoices now last 24 hours anyway, with checkouts cancelled at 15 minutes, so safety doesn't depend on that special case.
 - **Figures that can fail.** The ledger reads each price and status from the store's and the brand's own invoices and compares them with Tillshare's records: 44 of 44 match.
 

@@ -177,11 +177,13 @@ const RUNNERS: Record<ScenarioKind, (d: Deps) => Promise<Record<string, unknown>
       db.prepare("INSERT OR IGNORE INTO wallet_payments (payment_hash, sale_id, status, client, created_at, updated_at) VALUES (?, ?, 'Inflight', 'scenario', ?, ?)").run(
         sale.payment_hash, sale.id, now(), now(),
       );
-      const done = await waitTerminal(sale.id);
+      // "refunded" waits until the store's node no longer lists the held payment, which can take over a minute here.
+      const done = await waitTerminal(sale.id, 180_000);
       await sleep(1500);
       const customer = await d.wallet.refresh(sale.payment_hash);
       const restored = await restoreBrand(d, brand);
-      return { restored, pass: done.state === "refunded" && customer?.status === "Failed", hash: sale.payment_hash, state: done.state, failure: done.failure, customer: customer?.status, before: before?.status ?? null };
+      const release_verified_ms = done.state === "refunded" ? done.updated_at - sale.created_at : null;
+      return { restored, pass: done.state === "refunded" && customer?.status === "Failed", hash: sale.payment_hash, state: done.state, failure: done.failure, customer: customer?.status, before: before?.status ?? null, release_verified_ms };
     }
   },
 

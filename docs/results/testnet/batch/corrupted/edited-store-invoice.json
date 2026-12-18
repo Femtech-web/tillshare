@@ -1,0 +1,197 @@
+{
+  "network": "testnet",
+  "created_at": "2026-12-18T19:53:45.196Z",
+  "nodes": {
+    "customer": {
+      "pubkey": "03510edc1c144676360d5350d4c8fa750b28f551e81dc37601cb4ecba9134751ef",
+      "fnn": "0.10.1 d9b6bbd 2026-11-14",
+      "funding_lock": {
+        "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+        "hash_type": "type",
+        "args": "0x55bd03b70083ccb4708e2b1f515042d36c14850c"
+      }
+    },
+    "store": {
+      "pubkey": "02b420002733637237af77dd0bdd0b73ecfbda77f98f3a76a4502d447514f0109e",
+      "fnn": "0.10.1 d9b6bbd 2026-11-14",
+      "funding_lock": {
+        "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+        "hash_type": "type",
+        "args": "0x91b702fb7aa5be0e4225bf85cb75aaf927960a18"
+      }
+    },
+    "brand": {
+      "pubkey": "023272d2de75816d1482670ac69d062f46b7c8ed44ebf475d7b48c80ac44d4eb4c",
+      "fnn": "0.10.1 d9b6bbd 2026-11-14",
+      "funding_lock": {
+        "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+        "hash_type": "type",
+        "args": "0x8935b45a6c91d23e0da175d15b09575a458c8a5b"
+      }
+    },
+    "supplier": {
+      "pubkey": "03737a7ef041175f0a3a2de8846e65015ba6e7a11f9b926f35c2a3393ff8620875",
+      "fnn": "0.10.1 d9b6bbd 2026-11-14",
+      "funding_lock": {
+        "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+        "hash_type": "type",
+        "args": "0xde61c9e28efae6032fd565054d76fb345f90c253"
+      }
+    }
+  },
+  "opening": {
+    "C1 customer-store": {
+      "local": "10000000000",
+      "remote": "0",
+      "state": "ChannelReady",
+      "pending": 0
+    },
+    "C2 store-brand": {
+      "local": "10000000000",
+      "remote": "0",
+      "state": "ChannelReady",
+      "pending": 0
+    },
+    "C3 store-supplier": {
+      "local": "10000000000",
+      "remote": "0",
+      "state": "ChannelReady",
+      "pending": 0
+    }
+  },
+  "channels": {
+    "C1 customer-store": {
+      "opener": "customer",
+      "acceptor": "store",
+      "funding_amount": "20000000000",
+      "funding_tx": "0xf9c97a54706a0ed1fa23649d391cadd5f48674a80f3561f30db0d77e70cb348a",
+      "funding_index": 0,
+      "channel_id": "0xc00fe5f4ed3d5665c20785b9eb2123e25705313ab207b4b55bc5a5ef43750f65",
+      "state": "Closed",
+      "shutdown_tx": "0xa0f499fe88d538100c1b4c14d4400cf8d9a029362132884b6458a89ae076f7b5"
+    },
+    "C2 store-brand": {
+      "opener": "store",
+      "acceptor": "brand",
+      "funding_amount": "20000000000",
+      "funding_tx": "0x9179ad440b1f8d69e66f57a1604cfc9d89535e61c09fcec3e661876d8856a345",
+      "funding_index": 0,
+      "channel_id": "0x97162e8f4e8b7dc796705d18f3952e79dbd8b8b7ca19dda398b66d4476e8254a",
+      "state": "Closed",
+      "shutdown_tx": "0x4e14c2ef205f9a8b257ab539338d1489fbecb10043061a7fb0b23af93aed4abf"
+    },
+    "C3 store-supplier": {
+      "opener": "store",
+      "acceptor": "supplier",
+      "funding_amount": "20000000000",
+      "funding_tx": "0x05e492b2b68c6099ca6686c9ebd31500ad279e329b303e4af7721445b4d04e26",
+      "funding_index": 0,
+      "channel_id": "0x3d6fd4344c88fb51775d1b529c32f2eb8141b4f9875a1cd173231ffb269ed6e4",
+      "state": "Closed",
+      "shutdown_tx": "0x46d0b1b493756ccb1717e8125036aaec61bde3004c40d6209a217662e188a525"
+    }
+  },
+  "sales": [
+    {
+      "order": "TS-BATCH-MXTF12DF",
+      "outcome": "settled",
+      "payment_hash": "0x3c6536b0b763d26763ea236951229d23a003469fe1471d4c14fdd0ffc1c86f3e",
+      "brand_share": "900000000",
+      "price": "1200000000",
+      "brand_invoice": "fibt9000000001pjpcg6a49vlczxzat8al67kge6x9yqep3wm4uf73emeymfm4s630j5g2q2u68anagxgzccpz3gavcdtaen2pvjg2gatz3n5mpzrfkez2z2s767e5mey2p0epvc8pasy4eevdzq42s69tglhqky5w97ylx53lmqanhungx92056j6k63xxke6edsdvd43nqfp4n8hv42lns35ptdhf5cmzufy24phlgtsj03u73sprrdnf7pz2rd7xps09jzy2xk0qm5tenlrgph78d5axdxqlpth3ar6vck2py3thnkww67u7jrh5x4fu2cud44m7fkhj7ekjzdhqe8x78rxvm6hyjueed9rdfqd3cfljpk86t6wq7ahqqd7nytp523t5f9s9z9fnzy35l0k37tkzk05ul5xp2hs79gl0p66um5mag33vtmugq34uxasngd3c6fnqkfemc47hr0m4qp9h7526mgqf38vweze3rvf5euwsmd5pl93zwnltsw95h2twsqyneswgfke6hmsv6lxzysc7aqqqq5vrymvx76kgfkshf3gr365jwne4uw67aqyvd78s4mp6hllmp7qelgtl56rxygy9y6q5kklj5gfxqe25gfjqjqmajv06jwqjnf00pqp346rxw",
+      "store_invoice": "fibt12000000001pasf7c9zh5xgfw0pnm6vk0kgyq50d2qlukwmsvqnu354vzf4648c5vl7eh3mwcvch5u87nplk3wlvtgn28l6a8pd4z725pnnq5mfyz4zglyselm959nr095e3nhh7f6p8n9r209zxw5xgrgkf3ntlr9ztq7kxq8nzcgxg9j5thd0sgauvw9v9cr34tx7zhpldkxltc53zest0lar8y5sncx88pnwtnvxnffxwdnchjmq5ump55xgpkgftq3d4mmkejumzgz9gww56dfd704k8e5txzgp9k9drarz09z42dnl52lwkh8twn93lv704mexd5mml7pjaa6uapk2qudj8j0yvmp58eajjll98j8t9m356re9crxlgq2xt99wu9upjlyt0lvl4m4twchj6ecdh7lgpw49y5p",
+      "wallet_checks": [
+        "brand-signature",
+        "terms",
+        "retailer",
+        "hash",
+        "amount",
+        "brand-share",
+        "asset",
+        "hash-algorithm",
+        "expiry",
+        "hold-window",
+        "unused"
+      ],
+      "held_ms": 264,
+      "store_to_brand": {
+        "status": "Success",
+        "fee": "0"
+      },
+      "brand_paid_ms": 537,
+      "preimage": "0x09a7e1783dde256a1794b6eab492d85609ee0623952fddc3be762e6b0777ed12",
+      "customer_payment": {
+        "status": "Success",
+        "fee": "0"
+      },
+      "store_invoice_status": "Paid",
+      "brand_invoice_status": "Paid",
+      "total_ms": 810
+    }
+  ],
+  "supplier_payment": {
+    "amount": "500000000",
+    "invoice": "fibt5000000001pmusd7g2246gfw0pmm6vkkdru438jczeukwmsv90fu9w7cfq55nfuaaxnqjj5dt4dyyhl7whwfp3vwhqgpjvgrun4re2ctkxy7avr69zfm28ywpcyu4g6ftr458pdgdhc2zmpefx67fr4h2gxnf3rty8vajp0q22f2wum96qy25lryr4pjkzaxh8gxvlakfwpv5shm76ymqxlzh4dawqudgjayqtv0esljgsnw4wrv55xqe8yu2ukgjjfla59spp2n3gexau2crcqflq0dn76cpaemwqq7vj8w6ps4een72vrky40jq06sv0nqsdfu4ud3dgksy08vj3ew5akm5x3agv9jet47kyhzfjfnv3ea9k09e8due2kka479mv4ut67xncqcwvq57",
+    "payment_hash": "0xad26bd24fdb5131287326f756a1008dd8868b6204711eb1394664a558a6c38d5",
+    "status": "Success",
+    "fee": "500000",
+    "preimage": "0x2da2665c8387e989c10c9620df97f518a6d108bed57189c4762c19975b1e0f6f",
+    "supplier_invoice_status": "Paid"
+  },
+  "failure": {
+    "order": "TS-BATCH-FAIL-MXTF1389",
+    "outcome": "refunded",
+    "payment_hash": "0xe16c28e2e465daa307f561bae2fb038634dfa7579228239ec1315cc7be3c5399",
+    "brand_share": "900000000",
+    "price": "1200000000",
+    "brand_invoice": "fibt9000000001pj44eyud2vtczxzat8al6ls0puf4p0yeqstt8f74wtnx34xau8c2ldmw6r23arsnzegeen7uz3vqfcmsl58e22lm2399p7dytjggqss9pyy5s7ygmd7lxqgeq53vp2zymx2esy2afqce63p3g37wptkft50g40eyqz8smruty08ymkz97mu0dqwv23fhsvny8qtlh6v5znka2qn7xkjdfy89emfth52aqdlksxeejwdtn3g4yyj2a8letc5gylms0qv8e5lmya8fhrtzz6mv6y8nqhy2u2ffz0lml39rjmaa83xkpzvh5pd02fmevg74sf74xe2cjvhm7tlcgka6pzvaek9v7yhzj0y9hskl63k0q7dlsu6l5dg2sjnryk06uxncdcrye0a38ptpsketr9vzu0uj2lzr2vw8sp5j3mzy4l24r60crnfc6ffcvvks2sg085tyshfwha8yzjzvmnnwxkprke4eps0msa3j0hwe69xtgkgws4zwe0dmc7urs6auntk3lja5defn9cejn845k5e3augyqfw9d2g2x3x4wkqz3yh2n2l7vyj3zsshskdway0shnggkej8lx6prgsgqvg587ux4v3f3dy6jtexslr7a4ru0v2lf94lka6ztp9d6s6qqdqz724",
+    "store_invoice": "fibt12000000001p7y80zr6unjgfw0pnm6vkeu3zuhu504t3ppaw0pmk3xl69y7d7t459vv46tjqwepmz9v959ra66k4qfa69f6ag2ur92rjn8qvh7dyzend2evwyj0zsvwdah6jggw5sgyfsyny6x373n90gr6ky7su8a30k6fpk3tnekgcl6hfyj6mj6jpuplz44rh68pek7fz7knzxllyydlyk5udvfz0t7kv5udqent9gntqzmxhlz2a6sl3nyzxnz38y68f6vty8g2durstx7t45petjmeuf9rt9c8jrgxmxlptnnlxxxlp7e7v4vg2c6nt8vse7hm07vnade6grspk97atrldc8g7n5tapf8xr25wzegmuzack9pzwdgxg0aprzmvdquj9wyyc5eezttrp87svzraegmhmwure3hllgps9cpm9",
+    "wallet_checks": [
+      "brand-signature",
+      "terms",
+      "retailer",
+      "hash",
+      "amount",
+      "brand-share",
+      "asset",
+      "hash-algorithm",
+      "expiry",
+      "hold-window",
+      "unused"
+    ],
+    "held_ms": 265,
+    "brand_withdrew": true,
+    "store_to_brand": {
+      "status": "Failed",
+      "fee": "0"
+    },
+    "customer_payment": {
+      "status": "Failed",
+      "fee": "0"
+    },
+    "store_invoice_status": "Cancelled",
+    "brand_invoice_status": "Cancelled",
+    "total_ms": 814
+  },
+  "before_close": {
+    "C1 customer-store": {
+      "local": "8800000000",
+      "remote": "1200000000",
+      "state": "ChannelReady",
+      "pending": 1
+    },
+    "C2 store-brand": {
+      "local": "9600500000",
+      "remote": "399500000",
+      "state": "ChannelReady",
+      "pending": 1
+    },
+    "C3 store-supplier": {
+      "local": "9500000000",
+      "remote": "500000000",
+      "state": "ChannelReady",
+      "pending": 0
+    }
+  },
+  "_corruption": "One character of the store invoice is changed, so its signature no longer verifies."
+}

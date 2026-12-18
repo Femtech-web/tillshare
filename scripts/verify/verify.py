@@ -140,6 +140,12 @@ def verify(b, chain, decoded):
     sup = b["supplier_payment"]
     inv = decoded or {}
 
+    def dec(invoice):
+        d = inv.get(invoice) or {}
+        if d.get("decoded"):
+            return d
+        return {"decoded": False, "signature_valid": False, "signer_is_payee": False, "signer": None, "payment_hash": None, "amount": "0", "description": ""}
+
     def amount(invoice):
         d = inv.get(invoice)
         return int(d["amount"]) if d and d.get("amount") else None
@@ -178,7 +184,7 @@ def verify(b, chain, decoded):
         record("CRYPTO", "Invoice signatures", False, "tools/invoice-check not built; run: cargo build --release --manifest-path tools/invoice-check/Cargo.toml")
     else:
         for label, s in (("sale", sale), ("failed checkout", fail)):
-            bi, si = inv[s["brand_invoice"]], inv[s["store_invoice"]]
+            bi, si = dec(s["brand_invoice"]), dec(s["store_invoice"])
             record("CRYPTO", f"{label}: brand invoice signed by the brand's node",
                    bi["signature_valid"] and bi["signer_is_payee"] and key(bi["signer"]) == key(b["nodes"]["brand"]["pubkey"]), f"signer {str(bi['signer'])[:14]}…")
             record("CRYPTO", f"{label}: store invoice signed by the store's node",
@@ -192,16 +198,16 @@ def verify(b, chain, decoded):
                 ok, detail = False, f"unreadable terms: {e}"
             record("CRYPTO", f"{label}: brand's signed terms name this store, price and share", ok, detail)
         pre = sale.get("preimage")
-        opens = pre and "0x" + hashlib.sha256(bytes.fromhex(pre[2:])).hexdigest() == inv[sale["brand_invoice"]]["payment_hash"]
+        opens = pre and "0x" + hashlib.sha256(bytes.fromhex(pre[2:])).hexdigest() == dec(sale["brand_invoice"])["payment_hash"]
         record("CRYPTO", "sale: the store holds the brand's secret, which only the brand's node could release after being paid",
                bool(opens), "sha256(secret) equals the signed payment hash" if opens else "secret missing or does not match")
         record("CRYPTO", "failed checkout: no secret exported", not fail.get("preimage"),
                "consistent with the brand never being paid; absence of a secret cannot itself be proven")
-        si = inv[sup["invoice"]]
+        si = dec(sup["invoice"])
         sup_pre = sup.get("preimage")
         sup_opens = sup_pre and "0x" + hashlib.sha256(bytes.fromhex(sup_pre[2:])).hexdigest() == si["payment_hash"]
         record("CRYPTO", "supplier invoice signed by the supplier and paid (secret released)",
-               si["signature_valid"] and si["signer_is_payee"] and key(si["signer"]) == key(b["nodes"]["supplier"]["pubkey"]) and bool(sup_opens), f"amount {ckb(int(si['amount']))}")
+               si["signature_valid"] and si["signer_is_payee"] and key(si["signer"]) == key(b["nodes"]["supplier"]["pubkey"]) and bool(sup_opens), f"amount {ckb(int(si['amount'] or 0))}")
 
     for label, s in (("sale", sale), ("failed checkout", fail)):
         record("NODE", f"{label}: outcome {s['outcome']}", True,
@@ -217,9 +223,27 @@ def main():
     ap.add_argument("--invoice-check", default=os.path.join(ROOT, "tools/invoice-check/target/release/invoice-check"))
     ap.add_argument("--tamper", action="store_true", help="also run against a copy with a falsified brand share, to show the checks can fail")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--corrupted", metavar="DIR", help="check that every bundle in DIR is rejected")
     a = ap.parse_args()
-    b = json.load(open(a.bundle))
     chain = Chain(a.rpc)
+    if a.corrupted:
+        accepted = 0
+        for name in sorted(os.listdir(a.corrupted)):
+            t = json.load(open(os.path.join(a.corrupted, name)))
+            results.clear()
+            invs = [x for s in (t["sales"][0], t["failure"]) for x in (s["brand_invoice"], s["store_invoice"])] + [t["supplier_payment"]["invoice"]]
+            try:
+                verify(t, chain, decode_invoices(a.invoice_check, invs))
+                bad = [r for r in results if not r["ok"]]
+            except Exception as e:  # a bundle that can't even be checked is rejected
+                bad = [{"claim": f"unreadable: {e}"}]
+            accepted += not bad
+            print(f"{'REJECTED' if bad else 'ACCEPTED'}  {name}: {t.get('_corruption', '')}")
+            for r in bad[:3]:
+                print(f"          fails: {r['claim']}")
+        print(f"\n{accepted} corrupted bundles accepted (must be 0)")
+        sys.exit(1 if accepted else 0)
+    b = json.load(open(a.bundle))
     invoices = [x for s in (b["sales"][0], b["failure"]) for x in (s["brand_invoice"], s["store_invoice"])] + [b["supplier_payment"]["invoice"]]
     decoded = decode_invoices(a.invoice_check, invoices)
     verify(b, chain, decoded)

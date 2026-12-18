@@ -46,13 +46,22 @@ export default function Checkout() {
 
   const load = useCallback(() => api<PublicSale>(`/api/checkouts/${id}`).then(setSale).catch((e) => setErr(e.message)), [id]);
 
+  // The pay token arrives in the link's fragment; read it on load and if only the fragment changes.
   useEffect(() => {
-    const fromLink = new URLSearchParams(window.location.hash.slice(1)).get("t");
-    if (fromLink) {
-      saveCheckoutToken(id, fromLink);
-      history.replaceState(null, "", window.location.pathname);
-    }
-    setToken(fromLink || checkoutToken(id));
+    const read = () => {
+      const fromLink = new URLSearchParams(window.location.hash.slice(1)).get("t");
+      if (fromLink) {
+        saveCheckoutToken(id, fromLink);
+        history.replaceState(null, "", window.location.pathname);
+      }
+      setToken(fromLink || checkoutToken(id));
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [id]);
+
+  useEffect(() => {
     load();
     api<Review>(`/api/checkouts/${id}/review`, { method: "POST" })
       .then(setReview)
@@ -319,7 +328,13 @@ export default function Checkout() {
                             ? "The brand was paid; the store didn't collect"
                             : "This checkout ended unpaid"}
                     </p>
-                    <p className="mt-2 text-[14px] text-ink">{sale.failure ?? "The brand could not be paid, so the store could not collect."}</p>
+                    <p className="mt-2 text-[14px] text-ink">
+                      {sale.state === "expired"
+                        ? "Nobody paid within 15 minutes, so the checkout closed and the item went back on the shelf. No money moved."
+                        : sale.state === "blocked"
+                          ? "This checkout was stopped before any money moved."
+                          : (sale.failure ?? "The brand could not be paid, so the store could not collect, and your payment was released.")}
+                    </p>
                     <Link href={`/proof/${sale.payment_hash}`} className="mt-4 inline-block text-[14px] text-forest underline underline-offset-4">
                       See what happened
                     </Link>

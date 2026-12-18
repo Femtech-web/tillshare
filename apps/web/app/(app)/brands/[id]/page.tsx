@@ -129,7 +129,7 @@ export default function Brand() {
           tone="citron"
           kind="Balance now"
           label="Available to spend"
-          value={o?.earnings ? ckb(o.earnings.spendable) : <Skeleton className="h-8 w-32 bg-forest/10" />}
+          value={o?.earnings ? ckbFee(o.earnings.spendable) : <Skeleton className="h-8 w-32 bg-forest/10" />}
           note="Sale proceeds you can pay out now"
         />
         <Balance
@@ -242,7 +242,7 @@ export default function Brand() {
           {result && (
             <Notice tone={result.status === "Success" ? "success" : "error"} className="mt-4">
               {result.status === "Success"
-                ? `Supplier paid (network fee ${ckbFee(result.fee)}).${result.restocked ? ` ${result.restocked.units} units are back on consignment.` : ""}`
+                ? `Supplier paid (network fee ${ckbFee(result.fee)}).${result.restocked ? ` ${result.restocked.units} ${result.restocked.units === 1 ? "unit is" : "units are"} back on consignment.` : ""}`
                 : `Payment ${result.status.toLowerCase()}. No money left your balance and nothing was restocked.`}
             </Notice>
           )}

@@ -11,7 +11,7 @@ The promise under test:
 | Decision | Verdict | Why |
 |---|---|---|
 | Mainnet before the 18 Dec 23:59 UTC deadline | **No-go** | Two correctness blockers were found today (B1, B2). The code has no mainnet network mode (B3). There is no rehearsal yet of the exact mainnet script, including the channel close. |
-| One operator-run mainnet loop after the blockers are cleared | **Conditional go** | Every primitive we use exists unchanged in the same v0.10.1 binary on mainnet. The minimal setup locks about 665 CKB, almost all of which comes back when the channels close. On-chain fees are under 1 CKB. |
+| One operator-run mainnet loop after the blockers are cleared | **Conditional go** | Every primitive we use exists unchanged in the same v0.10.1 binary on mainnet. The minimal setup locks about 900 CKB, almost all of which comes back when the channels close. On-chain fees are under 1 CKB. |
 | Public payments or real merchants on mainnet | **No-go** | All nodes run on one host and we operate them, auth is browser tokens, and there's no audit. Fiber's own README says the implementation is "still a work-in-progress … use it with caution". |
 | Strengthening the testnet proof tonight | **Go** | The largest credibility gains need no mainnet. They are: fix B1, replace a check that is true by construction (B2), and close a dedicated set of channels so the explorer shows where the money ended up. |
 
@@ -33,7 +33,26 @@ Testnet snapshot (API, 18 Dec): 42 sales completed, 5 refunded, 6 expired unpaid
 
 ## 3. Blockers found during this review
 
-> **Update, 18 Dec:** B1 and B2 are fixed in code, with tests (32/32 pass), but are **not yet deployed** to the testnet service. B3 is open.
+> **Update, 18 Dec, 20:00 UTC. B1 was wrong as stated.**
+>
+> I tested it on the live testnet nodes ([`scripts/experiments/hold-expiry.ts`](../scripts/experiments/hold-expiry.ts); log in [`docs/results/testnet/experiments/hold-expiry-20261218.jsonl`](results/testnet/experiments/hold-expiry-20261218.jsonl)). The setup:
+> - A customer's payment was held by a store invoice that expired after **15 minutes**.
+> - The store paid the brand, and the brand held back its secret for 16.5 minutes.
+> - The brand then went offline and released the secret while disconnected.
+>
+> What happened:
+> - The hold was **not** cut at 15 minutes. Three checks after expiry, spanning at least two of fnn's 60-second timeout cycles, found it still held.
+> - The store collected normally once the brand reconnected.
+>
+> The reason is in fnn's `timeout_hold_tlc` (network.rs): "When invoice is marked as received, we ignore the hold TLC timeout and only remove the TLC when it actually expires." So in v0.10.1 a held customer payment lasts until its own lock expires, about 16 hours here, as we had documented.
+>
+> Other results from the same run:
+> - The 24-hour variant behaved the same.
+> - A store invoice left unpaid past its expiry was refused by the node ("invoice is expired").
+>
+> The B1 change (store invoice expiry 24 h; engine and wallet bound the brand payment by both expiries) is kept as defence in depth: it no longer relies on that special case. **Trade-off:** an unpaid checkout is now closed by Tillshare cancelling it at 15 minutes, rather than by the node refusing it. If the service were down, a customer's own wallet could still pay a stale checkout. The brand's 15-minute authorization would then have expired, so the sale is refunded when the service returns, which Tillshare's wallet checks prevent in the first place.
+>
+> B2 is fixed (32/32 tests). B3 is open.
 
 **B1. The store's hold on the customer's payment ends when the store invoice expires, about 15 minutes after checkout. We documented about 16 hours.**
 
@@ -111,24 +130,26 @@ The brand pays the supplier from its proceeds along brand → store → supplier
 
 **Demo amounts.** A 12.00 CKB sale with a 9.00 CKB brand share; a 12.00 CKB failure attempt, which is refunded; a 5.00 CKB supplier payment.
 
+A node only auto-accepts a channel if the opener's spendable amount, after its own 100 CKB reserve, is at least 100 CKB. So each opener funds at least 200 CKB. This was learned on testnet on 18 Dec: a 150 CKB open was refused.
+
 | Channel | Opener funds | Acceptor reserve | Spendable after reserve |
 |---|---|---|---|
-| C1 customer → store | 130 CKB | 100 (store) | 30 for the customer: sale, failure attempt, buffer |
-| C2 store → brand | 120 CKB | 100 (brand) | 20 for the store: brand share, buffer |
-| C3 store → supplier | 115 CKB | 100 (supplier) | 15 for the store: supplier payment, buffer |
+| C1 customer → store | 200 CKB | 100 (store) | 100 for the customer: sale, failure attempt, buffer |
+| C2 store → brand | 200 CKB | 100 (brand) | 100 for the store: brand share, buffer |
+| C3 store → supplier | 200 CKB | 100 (supplier) | 100 for the store: supplier payment, buffer |
 
 **Funding per node.**
 
 | Node | Locked in channels | Wallet top-up we'd suggest | Why the extra |
 |---|---|---|---|
-| Customer | 130 | 250 | Change cell (≥ 61 CKB) and fees |
-| Store | 335 | 500 | |
+| Customer | 200 | 300 | Change cell (≥ 61 CKB) and fees |
+| Store | 500 | 700 | |
 | Brand | 100 | 200 | |
 | Supplier | 100 | 200 | |
-| **Total** | **≈ 665** | **≈ 1,150** | |
+| **Total** | **≈ 900** | **≈ 1,400** | |
 
 **Cost.**
-- About 1,150 CKB of working capital, nearly all of it returned to the four addresses by cooperative closes.
+- About 1,400 CKB of working capital, nearly all of it returned to the four addresses by cooperative closes.
 - Non-recoverable: on-chain fees for 3 funding and 3 closing transactions at the default fee rate, under 1 CKB in total, plus a 0.005 CKB forwarding fee.
 - Check the CKB price on the day for a dollar figure.
 
@@ -236,7 +257,7 @@ Every figure links to its evidence: the signed invoice, the preimage, the node s
    - `store_sync_writes: true`, RPC on localhost only, the watchtower on.
    - A trusted mainnet CKB RPC.
    - fnn v0.10.1 pinned by checksum.
-3. **Fund** the about 1,150 CKB in section 5.
+3. **Fund** the about 1,400 CKB in section 5.
 4. **Run the operator script** with no public endpoint: open C1–C3, run the sale, the supplier payment and then the failure, and close all three cooperatively.
 5. **Publish** the bundle, the verifier output and the transaction hashes. Label it a single operator-run loop with nodes we control, not adoption.
 

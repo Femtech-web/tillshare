@@ -9,3 +9,5 @@ dist
 infra/testnet/run
 infra/devnet/run
 .DS_Store
+private/
+tools/invoice-check/target

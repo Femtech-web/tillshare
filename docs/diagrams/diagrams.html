@@ -126,10 +126,10 @@
 
         box(c, 70, 195, 280, 150, 'Brand authority', ['stock, price, share', 'issues signed invoices'], { fill: MOSS, titleSize: 25 });
         box(c, 370, 195, 280, 150, 'Customer wallet', ['verifies with its own node', 'pinned brand keys'], { titleSize: 25 });
-        box(c, 70, 395, 580, 170, 'Settlement engine', ['durable state machine (SQLite), compare-and-set transitions', 'held → paying brand → brand paid → settled, or → refunded', 'expiry guard from the real incoming TLC; liquidity prechecks'], { fill: AMBER, titleSize: 26 });
-        box(c, 70, 615, 580, 135, 'API + Next.js product', ['checkout · store and brand workspaces · proof pages', 'rate limits · scoped sessions · no keys in the browser'], { titleSize: 24 });
+        box(c, 70, 395, 580, 170, 'Settlement engine', ['durable state machine (SQLite), compare-and-set transitions', 'held → paying brand → brand paid → settled, or → refunded', 'brand payment bounded by the customer hold; liquidity prechecks'], { fill: AMBER, titleSize: 26 });
+        box(c, 70, 615, 580, 135, 'API + Next.js product', ['checkout · workspaces · pilot brands · proof pages', 'ledger reconciled from the nodes · no keys in the browser'], { titleSize: 24 });
 
-        box(c, 750, 195, 270, 110, 'Brand nodes', ['Halden · Marrow'], { fill: MOSS, titleSize: 25 });
+        box(c, 750, 195, 270, 110, 'Brand nodes', ['Halden · Marrow · pilot'], { fill: MOSS, titleSize: 25 });
         box(c, 1060, 195, 270, 110, 'Store node', ['Common Room'], { fill: AMBER, titleSize: 25 });
         box(c, 905, 390, 270, 110, 'Hub / LSP', ['routes every payment'], { titleSize: 25 });
         box(c, 750, 600, 270, 110, 'Wallet node', ['demo customer'], { titleSize: 25 });
@@ -142,8 +142,10 @@
         arrow(c, 652, 470, 1056, 270, null);
         text(c.svg, 845, 362, 'local RPC only', { size: 19 });
 
-        box(c, 40, 820, 1320, 80, 'CKB testnet: channel funding and closing transactions, checkable on the public explorer', [], { dashed: true, titleSize: 22 });
-        text(c.svg, 50, 940, 'Each module calls only its own party's node; node RPC is never exposed. Here Tillshare operates all six nodes for evaluation.', { size: 20, color: MUTED, anchor: 'start' });
+        box(c, 40, 820, 800, 80, 'CKB testnet: channel opening and closing transactions', [], { dashed: true, titleSize: 22 });
+        box(c, 880, 820, 480, 80, 'Anyone: scripts/verify re-checks them', [], { fill: MOSS, titleSize: 22 });
+        arrow(c, 876, 860, 844, 860, null);
+        text(c.svg, 50, 940, 'Each module calls only its own party’s node; node RPC is never exposed. Here Tillshare operates all seven nodes for evaluation.', { size: 20, color: MUTED, anchor: 'start' });
       }
 
       const wanted = new URLSearchParams(location.search).get('d');

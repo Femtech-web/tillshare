@@ -21,6 +21,7 @@ const fresh = () =>
     brand_invoice: "fibt-brand",
     retailer_invoice: "fibt-store",
     channel: "test",
+    access_token: null,
   });
 
 test("happy path follows the supplier-first order", () => {

@@ -17,7 +17,6 @@ export interface CheckoutArtifacts {
 // The customer's side. It verifies with its own node and with brand identities it pinned itself;
 // nothing it trusts comes from the store. This demo wallet is operated by Tillshare on testnet.
 export class CustomerWallet {
-  trusted: TrustedBrand[] = [];
 
   constructor(
     readonly node: FiberNode,
@@ -25,8 +24,11 @@ export class CustomerWallet {
     private readonly engine: SettlementEngine,
   ) {}
 
-  async init() {
-    this.trusted = [...this.brands.values()].map((b) => b.identity());
+  async init() {}
+
+  // Brand keys the wallet trusts, read from the brand authorities themselves, never from the store.
+  get trusted(): TrustedBrand[] {
+    return [...this.brands.values()].filter((b) => b.pubkey).map((b) => b.identity());
   }
 
   private async parse(addr: string): Promise<CkbInvoice | { error: string }> {
@@ -39,8 +41,12 @@ export class CustomerWallet {
 
   private async brandStatusFor(inv: CkbInvoice | { error: string }): Promise<InvoiceStatus | "unreachable"> {
     if ("error" in inv) return "unreachable";
-    const payee = Object.assign({}, ...inv.data.attrs).payee_public_key as string | undefined;
-    const brand = [...this.brands.values()].find((b) => b.pubkey === payee);
+    const a = Object.assign({}, ...inv.data.attrs) as { payee_public_key?: string; description?: string };
+    let brandId: string | undefined;
+    try {
+      brandId = JSON.parse(a.description ?? "{}").brand;
+    } catch {}
+    const brand = [...this.brands.values()].find((b) => b.pubkey === a.payee_public_key && (!brandId || b.profile.id === brandId));
     if (!brand) return "unreachable";
     return brand.status(inv.data.payment_hash);
   }
@@ -63,7 +69,7 @@ export class CustomerWallet {
     const verdict = await this.verifyArtifacts({ brandInvoice: sale.brand_invoice, retailerInvoice: sale.retailer_invoice });
     let capacity: CapacityCheck[] = [];
     if (verdict.ok && verdict.brand) {
-      const brand = [...this.brands.values()].find((b) => b.pubkey === verdict.brand!.pubkey)!;
+      const brand = this.brands.get(verdict.brand.id)!;
       const receivable = await brand.receivable().catch(() => null);
       capacity = await precheck({
         retailer: this.engine.retailer,

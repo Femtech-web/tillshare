@@ -49,8 +49,9 @@ export function verifyCheckout(input: CheckInput): Verdict {
   const r = input.retailerInvoice;
   const ba = attrs(b);
   const ra = attrs(r);
-  const brand = input.trustedBrands.find((t) => t.pubkey === ba.payee_public_key);
   const terms = decodeTerms(ba.description);
+  // Several pilot brands can share one node key, so the signed brand id picks the brand.
+  const brand = input.trustedBrands.find((t) => t.pubkey === ba.payee_public_key && (!terms?.brand || t.id === terms.brand));
 
   add("brand-signature", "Signed by a known brand", !!brand,
     brand ? `${brand.name} signed this authorization with its Fiber node key` : "The authorization is not signed by any brand in your trusted directory");

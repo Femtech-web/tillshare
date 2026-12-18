@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { config, retailerFinalExpiryMs } from "../config.js";
-import { big, FiberNode, FiberRpcError, type Hex } from "../fiber/rpc.js";
+import { big, FiberNode, FiberRpcError, type Hex, type Payment } from "../fiber/rpc.js";
 import type { BrandAuthority } from "../brand/authority.js";
 import { productBySku } from "../domain/catalog.js";
 import { getSale, insertSale, openSales, type Sale, transition } from "../domain/sale.js";
@@ -10,13 +10,17 @@ const sha256 = (h: Hex) => `0x${createHash("sha256").update(Buffer.from(h.slice(
 
 export class CheckoutError extends Error {}
 
+type LegState = { kind: "absent" } | { kind: "known"; payment: Payment } | { kind: "unknown"; reason: string };
+
 // The store's settlement engine. It holds the customer's payment, pays the brand with the same
 // payment hash, and settles only with the preimage the brand released.
 export class SettlementEngine {
   private busy = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
+  private lastSweep = 0;
   retailerPubkey = "";
   hubPubkey = "";
+  onSettled: ((s: Sale) => Promise<void>) | null = null;
 
   constructor(
     readonly retailer: FiberNode,
@@ -35,26 +39,35 @@ export class SettlementEngine {
     const brand = this.brands.get(product.brandId);
     if (!brand) throw new CheckoutError("Unknown brand");
     const auth = await brand.authorize({ sku, qty, retailerPubkey: this.retailerPubkey });
-    const inv = await this.retailer.newInvoice({
-      amount: big(auth.terms.retail),
-      paymentHash: auth.paymentHash,
-      description: JSON.stringify({ order: auth.terms.order, sku, qty }),
-      expirySeconds: config.checkoutTtlSeconds,
-      finalExpiryDeltaMs: retailerFinalExpiryMs,
-    });
-    return insertSale({
-      id: randomUUID(),
-      order_id: auth.terms.order,
-      sku,
-      brand_id: product.brandId,
-      qty,
-      retail_amount: big(auth.terms.retail).toString(),
-      brand_amount: auth.amount.toString(),
-      payment_hash: auth.paymentHash,
-      brand_invoice: auth.invoiceAddress,
-      retailer_invoice: inv.invoice_address,
-      channel,
-    });
+    try {
+      const inv = await this.retailer.newInvoice({
+        amount: big(auth.terms.retail),
+        paymentHash: auth.paymentHash,
+        description: JSON.stringify({ order: auth.terms.order, sku, qty }),
+        expirySeconds: config.checkoutTtlSeconds,
+        finalExpiryDeltaMs: retailerFinalExpiryMs,
+      });
+      return insertSale({
+        id: randomUUID(),
+        order_id: auth.terms.order,
+        sku,
+        brand_id: product.brandId,
+        qty,
+        retail_amount: big(auth.terms.retail).toString(),
+        brand_amount: auth.amount.toString(),
+        payment_hash: auth.paymentHash,
+        brand_invoice: auth.invoiceAddress,
+        retailer_invoice: inv.invoice_address,
+        channel,
+        access_token: randomBytes(18).toString("base64url"),
+      });
+    } catch (e) {
+      // Never leave a brand authorization (and its reserved stock) behind without a sale.
+      await this.retailer.cancelInvoice(auth.paymentHash).catch(() => undefined);
+      await brand.withdraw(auth.paymentHash).catch(() => undefined);
+      logEvent(null, "checkout.orphan_withdrawn", { hash: auth.paymentHash, message: (e as Error).message });
+      throw e;
+    }
   }
 
   start(intervalMs = 300) {
@@ -71,6 +84,10 @@ export class SettlementEngine {
 
   async tick() {
     await Promise.all(openSales().map((s) => this.advance(s.id)));
+    if (now() - this.lastSweep > 60_000) {
+      this.lastSweep = now();
+      for (const b of this.brands.values()) await b.sweep().catch(() => undefined);
+    }
   }
 
   async advance(id: string) {
@@ -82,6 +99,7 @@ export class SettlementEngine {
         if (!sale) return;
         const next = await this.step(sale);
         if (!next || next.state === sale.state) return;
+        if (next.state === "settled") await this.onSettled?.(next).catch(() => undefined);
       }
     } catch (e) {
       logEvent(id, "step.error", { message: (e as Error).message });
@@ -107,24 +125,36 @@ export class SettlementEngine {
     }
   }
 
-  private async incomingExpiry(hash: string): Promise<number | null> {
+  private async incomingTlc(hash: string) {
     for (const c of await this.retailer.listChannels(this.hubPubkey)) {
       const t = c.pending_tlcs.find((x) => x.payment_hash === hash && "Inbound" in x.status);
-      if (t) return Number(big(t.expiry));
+      if (t) return t;
     }
     return null;
+  }
+
+  // What the store's node knows about its payment to the brand. A transport error is not an answer.
+  private async brandLeg(hash: Hex): Promise<LegState> {
+    try {
+      return { kind: "known", payment: await this.retailer.getPayment(hash) };
+    } catch (e) {
+      if (e instanceof FiberRpcError && e.code !== -1 && /not found|no payment|does not exist/i.test(e.message)) return { kind: "absent" };
+      return { kind: "unknown", reason: (e as Error).message };
+    }
   }
 
   private async onAwaiting(s: Sale) {
     const { status } = await this.retailer.getInvoice(s.payment_hash);
     if (status === "Received") {
-      const expiry = await this.incomingExpiry(s.payment_hash);
-      if (!expiry) return null;
+      const t = await this.incomingTlc(s.payment_hash);
+      if (!t) return null;
+      const expiry = Number(big(t.expiry));
       return transition(s, "held", { incoming_expiry: expiry }, { hold_window_ms: expiry - now() });
     }
-    if (status === "Paid") return null; // cannot happen without a preimage; leave for an operator
+    if (status === "Paid") return null;
     if (status === "Expired" || status === "Cancelled" || now() > s.created_at + config.checkoutTtlSeconds * 1000 + 30_000) {
-      await this.release(s, false);
+      await this.retailer.cancelInvoice(s.payment_hash).catch(() => undefined);
+      await this.brands.get(s.brand_id)?.withdraw(s.payment_hash).catch(() => undefined);
       return transition(s, "expired");
     }
     return null;
@@ -132,8 +162,8 @@ export class SettlementEngine {
 
   private async onHeld(s: Sale) {
     const brand = this.brands.get(s.brand_id)!;
-    const expiry = s.incoming_expiry ?? (await this.incomingExpiry(s.payment_hash));
-    const limit = (expiry ?? 0) - now() - config.safetyMarginMs;
+    const expiry = s.incoming_expiry ?? Number(big((await this.incomingTlc(s.payment_hash))?.expiry));
+    const limit = (expiry || 0) - now() - config.safetyMarginMs;
     const needed = config.brandFinalExpiryMs + config.hubExpiryDeltaMs;
     if (!expiry || limit < needed) {
       return transition(s, "refunding", { failure: "Customer payment expires too soon to pay the brand safely" });
@@ -148,26 +178,22 @@ export class SettlementEngine {
     try {
       await this.retailer.sendPayment({ invoice: s.brand_invoice, tlcExpiryLimitMs: limit });
     } catch (e) {
-      const msg = (e as Error).message;
-      if (/already exists/i.test(msg)) return paying;
-      return transition(paying, "refunding", { failure: `Brand payment could not start: ${msg.replace(/^[^:]+: /, "")}` });
+      logEvent(s.id, "brand_leg.send_error", { message: (e as Error).message });
     }
+    // Whatever send_payment answered, the node's payment record decides the next step (see onPayingBrand).
     return paying;
   }
 
   private async onPayingBrand(s: Sale) {
-    let p;
-    try {
-      p = await this.retailer.getPayment(s.payment_hash);
-    } catch (e) {
-      if (e instanceof FiberRpcError && /not found|no payment/i.test(e.message)) {
-        // Crashed between persisting the intent and sending: the payment never started, so start it.
-        const limit = (s.incoming_expiry ?? 0) - now() - config.safetyMarginMs;
-        await this.retailer.sendPayment({ invoice: s.brand_invoice, tlcExpiryLimitMs: limit });
-        return null;
-      }
-      throw e;
+    const leg = await this.brandLeg(s.payment_hash);
+    if (leg.kind === "unknown") return null; // stay put: the payment may still be in flight
+    if (leg.kind === "absent") {
+      const age = now() - (db.prepare("SELECT MAX(at) AS at FROM events WHERE sale_id = ? AND type = 'paying_brand'").get(s.id) as { at: number }).at;
+      if (age < 3000) return null;
+      // The node never created a payment session, so nothing can reach the brand: safe to release.
+      return transition(s, "refunding", { failure: "Brand payment was never started by the store's node" });
     }
+    const p = leg.payment;
     if (p.status === "Success" && p.payment_preimage) {
       if (sha256(p.payment_preimage) !== s.payment_hash) throw new Error("preimage does not open the payment hash");
       return transition(s, "brand_paid", { preimage: p.payment_preimage }, { brand_fee: big(p.fee).toString(), node_updated_at: Number(big(p.last_updated_at)) });
@@ -182,7 +208,16 @@ export class SettlementEngine {
     try {
       await this.retailer.settleInvoice(s.payment_hash, s.preimage!);
     } catch (e) {
-      if (!/already paid/i.test((e as Error).message)) throw e;
+      if (!/already paid/i.test((e as Error).message)) {
+        const { status } = await this.retailer.getInvoice(s.payment_hash);
+        const tlc = await this.incomingTlc(s.payment_hash);
+        if ((status === "Cancelled" || status === "Expired") && !tlc) {
+          return transition(s, "missed", {
+            failure: "The brand was paid, but the customer's payment expired before the store collected. The store bears this loss.",
+          });
+        }
+        throw e;
+      }
     }
     const { status } = await this.retailer.getInvoice(s.payment_hash);
     if (status !== "Paid") return null;
@@ -190,40 +225,25 @@ export class SettlementEngine {
   }
 
   private async onRefunding(s: Sale) {
+    const leg = await this.brandLeg(s.payment_hash);
+    if (leg.kind === "unknown") return null;
+    if (leg.kind === "known" && leg.payment.status === "Success" && leg.payment.payment_preimage) {
+      return transition(s, "brand_paid", { preimage: leg.payment.payment_preimage }, { reason: "brand leg succeeded after a refund was requested" });
+    }
+    if (leg.kind === "known" && leg.payment.status !== "Failed") return null; // still in flight: wait for a final answer
     try {
       await this.retailer.cancelInvoice(s.payment_hash);
     } catch (e) {
       const msg = (e as Error).message;
-      if (/preimage already exists/i.test(msg)) {
-        // The brand leg succeeded after all: the only safe exit is settlement.
-        const p = await this.retailer.getPayment(s.payment_hash);
-        if (p.status === "Success" && p.payment_preimage) return transition(s, "brand_paid", { preimage: p.payment_preimage });
-        return null;
-      }
+      if (/preimage already exists/i.test(msg)) return null;
       if (!/cancel/i.test(msg)) throw e;
     }
     const { status } = await this.retailer.getInvoice(s.payment_hash);
     if (status !== "Cancelled") return null;
-    await this.release(s, true);
-    return transition(s, "refunded");
-  }
-
-  // Tell the brand to void its authorization so the stock is released.
-  private async release(s: Sale, afterHold: boolean) {
-    if (afterHold) {
-      try {
-        const p = await this.retailer.getPayment(s.payment_hash);
-        if (p.status !== "Failed") return;
-      } catch {
-        // no brand payment was ever started
-      }
-    }
-    try {
-      await this.retailer.cancelInvoice(s.payment_hash);
-    } catch {
-      // already cancelled or expired
-    }
+    // Only call it refunded once the customer's held payment has actually left the store's channel.
+    if (await this.incomingTlc(s.payment_hash)) return null;
     await this.brands.get(s.brand_id)?.withdraw(s.payment_hash).catch(() => undefined);
+    return transition(s, "refunded", {}, { verified: "store invoice cancelled and held TLC released" });
   }
 
   private trackConcurrency() {

@@ -1,4 +1,4 @@
-import { db, logEvent, now } from "../store/db.js";
+import { db, logEvent, now, tx } from "../store/db.js";
 
 export type SaleState =
   | "awaiting_payment" // brand authorization + store invoice issued; no customer money yet
@@ -9,9 +9,10 @@ export type SaleState =
   | "refunding" // store is releasing the customer's held payment
   | "refunded"
   | "expired" // customer never paid
-  | "blocked"; // refused before any customer money moved
+  | "blocked" // refused before any customer money moved
+  | "missed"; // brand was paid but the customer's payment expired before the store collected: the store's loss
 
-export const TERMINAL: SaleState[] = ["settled", "refunded", "expired", "blocked"];
+export const TERMINAL: SaleState[] = ["settled", "refunded", "expired", "blocked", "missed"];
 
 // Every allowed edge. The store may only release (refund) the customer before the brand leg succeeds;
 // once the brand is paid the only exit is settlement, and fnn itself refuses cancel_invoice at that point.
@@ -19,12 +20,13 @@ const EDGES: Record<SaleState, SaleState[]> = {
   awaiting_payment: ["held", "expired", "blocked"],
   held: ["paying_brand", "refunding"],
   paying_brand: ["brand_paid", "refunding"],
-  brand_paid: ["settled"],
+  brand_paid: ["settled", "missed"],
   refunding: ["refunded", "brand_paid"],
   settled: [],
   refunded: [],
   expired: [],
   blocked: [],
+  missed: [],
 };
 
 export interface Sale {
@@ -43,6 +45,7 @@ export interface Sale {
   preimage: `0x${string}` | null;
   failure: string | null;
   channel: string;
+  access_token: string | null;
   created_at: number;
   updated_at: number;
   version: number;
@@ -70,11 +73,13 @@ export function openSales(): Sale[] {
 
 export function insertSale(s: Omit<Sale, "state" | "incoming_expiry" | "preimage" | "failure" | "created_at" | "updated_at" | "version">) {
   const t = now();
-  db.prepare(
-    `INSERT INTO sales (id, order_id, sku, brand_id, qty, retail_amount, brand_amount, payment_hash, brand_invoice, retailer_invoice, state, channel, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'awaiting_payment', ?, ?, ?)`,
-  ).run(s.id, s.order_id, s.sku, s.brand_id, s.qty, s.retail_amount, s.brand_amount, s.payment_hash, s.brand_invoice, s.retailer_invoice, s.channel, t, t);
-  logEvent(s.id, "authorized", { order: s.order_id, hash: s.payment_hash, brand_amount: s.brand_amount, retail_amount: s.retail_amount });
+  tx(() => {
+    db.prepare(
+      `INSERT INTO sales (id, order_id, sku, brand_id, qty, retail_amount, brand_amount, payment_hash, brand_invoice, retailer_invoice, state, channel, access_token, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'awaiting_payment', ?, ?, ?, ?)`,
+    ).run(s.id, s.order_id, s.sku, s.brand_id, s.qty, s.retail_amount, s.brand_amount, s.payment_hash, s.brand_invoice, s.retailer_invoice, s.channel, s.access_token, t, t);
+    logEvent(s.id, "authorized", { order: s.order_id, hash: s.payment_hash, brand_amount: s.brand_amount, retail_amount: s.retail_amount });
+  });
   return getSale(s.id)!;
 }
 
@@ -87,14 +92,19 @@ export function transition(
 ): Sale | null {
   if (!EDGES[sale.state].includes(to)) throw new IllegalTransition(`${sale.state} -> ${to}`);
   if (patch.preimage && sale.preimage && patch.preimage !== sale.preimage) throw new IllegalTransition("preimage changed");
-  const res = db
-    .prepare(
-      `UPDATE sales SET state = ?, incoming_expiry = COALESCE(?, incoming_expiry), preimage = COALESCE(?, preimage),
-       failure = COALESCE(?, failure), updated_at = ?, version = version + 1 WHERE id = ? AND version = ? AND state = ?`,
-    )
-    .run(to, patch.incoming_expiry ?? null, patch.preimage ?? null, patch.failure ?? null, now(), sale.id, sale.version, sale.state);
-  if (res.changes !== 1) return null;
-  logEvent(sale.id, to, { from: sale.state, ...patch, ...event });
+  // The state change and its evidence event commit together or not at all.
+  const changed = tx(() => {
+    const res = db
+      .prepare(
+        `UPDATE sales SET state = ?, incoming_expiry = COALESCE(?, incoming_expiry), preimage = COALESCE(?, preimage),
+         failure = COALESCE(?, failure), updated_at = ?, version = version + 1 WHERE id = ? AND version = ? AND state = ?`,
+      )
+      .run(to, patch.incoming_expiry ?? null, patch.preimage ?? null, patch.failure ?? null, now(), sale.id, sale.version, sale.state);
+    if (res.changes !== 1) return false;
+    logEvent(sale.id, to, { from: sale.state, ...patch, ...event });
+    return true;
+  });
+  if (!changed) return null;
   return getSale(sale.id)!;
 }
 

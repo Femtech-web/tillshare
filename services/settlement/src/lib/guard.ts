@@ -16,7 +16,7 @@ export function allow(key: string, max: number, windowMs: number): boolean {
   return true;
 }
 
-export type WorkspaceRole = "retailer" | "brand-a" | "brand-b";
+export type WorkspaceRole = "retailer" | "brand-a" | "brand-b" | `pilot:${string}`;
 
 export function issueSession(role: WorkspaceRole, ttlMs = 6 * 3_600_000) {
   const body = Buffer.from(JSON.stringify({ role, exp: Date.now() + ttlMs })).toString("base64url");

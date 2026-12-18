@@ -3,7 +3,7 @@ import { attrs, big, type FiberNode, type Hex } from "../fiber/rpc.js";
 import type { BrandAuthority } from "../brand/authority.js";
 import { config, retailerFinalExpiryMs } from "../config.js";
 import { getSale, type Sale, TERMINAL } from "../domain/sale.js";
-import { PRODUCTS } from "../domain/catalog.js";
+import { listProducts } from "../domain/catalog.js";
 import { db, logEvent, now } from "../store/db.js";
 import type { CustomerWallet } from "../wallet/wallet.js";
 import type { SettlementEngine } from "./engine.js";
@@ -91,7 +91,7 @@ async function cutBrand(deps: Deps, brand: BrandAuthority) {
 async function restoreBrand(deps: Deps, brand: BrandAuthority) {
   const hubKey = (await deps.hub.nodeInfo()).pubkey;
   await brand.node.call("connect_peer", { address: config.hubP2pAddr, pubkey: hubKey }).catch(() => undefined);
-  const cheapest = PRODUCTS.filter((p) => p.brandId === brand.profile.id && !p.scenarioOnly).reduce((a, b) => (a.brandShare < b.brandShare ? a : b));
+  const cheapest = listProducts(brand.profile.id).reduce((a, b) => (a.brandShare < b.brandShare ? a : b));
   for (let i = 0; i < 120; i++) {
     const ok = await deps.engine.retailer
       .sendPayment({ targetPubkey: brand.pubkey, amount: cheapest.brandShare, keysend: true, dryRun: true })

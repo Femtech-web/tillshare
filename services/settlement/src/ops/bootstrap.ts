@@ -9,6 +9,7 @@ const PLAN: { opener: Role; acceptor: Role; funding: bigint; acceptorFunding: bi
   { opener: "hub", acceptor: "brand-a", funding: 2000n * CKB, acceptorFunding: null },
   { opener: "hub", acceptor: "brand-b", funding: 2000n * CKB, acceptorFunding: null },
   { opener: "hub", acceptor: "upstream", funding: 1000n * CKB, acceptorFunding: null },
+  { opener: "hub", acceptor: "pilot", funding: 2000n * CKB, acceptorFunding: null },
 ];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -20,7 +21,7 @@ async function main() {
   >;
   for (const [role, i] of Object.entries(info)) console.log(role, i.pubkey, i.addresses[0]);
   const hubAddr = process.env.HUB_P2P_ADDR ?? "/ip4/127.0.0.1/tcp/8231";
-  for (const r of ["retailer", "wallet", "brand-a", "brand-b", "upstream"] as Role[]) {
+  for (const r of ["retailer", "wallet", "brand-a", "brand-b", "upstream", "pilot"] as Role[]) {
     await nodes[r].call("connect_peer", { address: hubAddr, pubkey: info.hub.pubkey }).catch((e) => console.log("connect", r, (e as Error).message));
   }
   await sleep(3000);

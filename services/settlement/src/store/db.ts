@@ -78,7 +78,33 @@ CREATE TABLE IF NOT EXISTS scenario_runs (
   result TEXT
 );
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ledger (
+  sale_id TEXT PRIMARY KEY,
+  payment_hash TEXT NOT NULL,
+  invoice_amount TEXT NOT NULL,
+  customer_fee TEXT,
+  customer_debit TEXT,
+  brand_receipt TEXT NOT NULL,
+  store_fee TEXT NOT NULL,
+  gross_margin TEXT NOT NULL,
+  net_margin TEXT NOT NULL,
+  payer TEXT NOT NULL,
+  brand_node_status TEXT NOT NULL,
+  reconciled_at INTEGER NOT NULL
+);
 `);
+
+// Additive migrations for databases created by earlier releases.
+for (const sql of [
+  "ALTER TABLE sales ADD COLUMN access_token TEXT",
+  "ALTER TABLE sales ADD COLUMN brand_ref TEXT",
+]) {
+  try {
+    db.exec(sql);
+  } catch {
+    // column already exists
+  }
+}
 
 export const now = () => Date.now();
 
@@ -100,13 +126,20 @@ export function kvSet(key: string, value: string) {
   db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
 }
 
+let depth = 0;
+
+// Re-entrant: nested calls join the outer transaction.
 export function tx<T>(fn: () => T): T {
+  if (depth > 0) return fn();
   db.exec("BEGIN IMMEDIATE");
+  depth++;
   try {
     const out = fn();
+    depth--;
     db.exec("COMMIT");
     return out;
   } catch (e) {
+    depth--;
     db.exec("ROLLBACK");
     throw e;
   }

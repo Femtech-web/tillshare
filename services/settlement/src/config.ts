@@ -1,13 +1,13 @@
 import { FiberNode } from "./fiber/rpc.js";
 
-export type Role = "hub" | "retailer" | "brand-a" | "brand-b" | "upstream" | "wallet";
+export type Role = "hub" | "retailer" | "brand-a" | "brand-b" | "upstream" | "wallet" | "pilot";
 export type Network = "devnet" | "testnet";
 
 const HOUR = 3_600_000;
 
 const DEFAULT_PORTS: Record<Network, Record<Role, number>> = {
-  testnet: { hub: 8331, retailer: 8332, "brand-a": 8333, "brand-b": 8334, upstream: 8335, wallet: 8336 },
-  devnet: { wallet: 21714, hub: 21715, retailer: 21716, "brand-a": 21717, upstream: 21718, "brand-b": 21719 },
+  testnet: { hub: 8331, retailer: 8332, "brand-a": 8333, "brand-b": 8334, upstream: 8335, wallet: 8336, pilot: 8337 },
+  devnet: { wallet: 21714, hub: 21715, retailer: 21716, "brand-a": 21717, upstream: 21718, "brand-b": 21719, pilot: 21719 },
 };
 
 const network = (process.env.TILLSHARE_NETWORK ?? "devnet") as Network;
@@ -35,6 +35,9 @@ export const config = {
   // Longest a customer's money may stay locked if the retailer disappears.
   customerLockCapMs: 24 * HOUR,
   checkoutTtlSeconds: 15 * 60,
+  // Pay requires the checkout's capability token once every client sends it.
+  requireCheckoutToken: process.env.REQUIRE_CHECKOUT_TOKEN === "1",
+  stewardFloor: BigInt(process.env.STEWARD_FLOOR_CKB ?? "2500") * 100_000_000n,
   routingFeeCeilingPpm: 5_000n,
 };
 
@@ -42,5 +45,5 @@ export const retailerFinalExpiryMs =
   config.brandFinalExpiryMs + config.hubExpiryDeltaMs + config.safetyMarginMs + HOUR;
 
 export const nodes: Record<Role, FiberNode> = Object.fromEntries(
-  (["hub", "retailer", "brand-a", "brand-b", "upstream", "wallet"] as Role[]).map((r) => [r, new FiberNode(r, nodeUrl(r), currency)]),
+  (["hub", "retailer", "brand-a", "brand-b", "upstream", "wallet", "pilot"] as Role[]).map((r) => [r, new FiberNode(r, nodeUrl(r), currency)]),
 ) as Record<Role, FiberNode>;

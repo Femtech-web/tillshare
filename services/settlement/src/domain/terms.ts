@@ -5,6 +5,7 @@ import { z } from "zod";
 export const SaleTermsSchema = z.object({
   v: z.literal(1),
   order: z.string().min(6).max(40),
+  brand: z.string().min(1).max(40).optional(),
   sku: z.string().min(1).max(32),
   qty: z.number().int().positive().max(50),
   unit: z.string().regex(/^0x[0-9a-f]+$/),

@@ -1,0 +1,8 @@
+.secrets
+**/node_modules
+.git
+apps
+docs
+**/.data
+**/.next
+*.db

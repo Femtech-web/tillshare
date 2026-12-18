@@ -1,0 +1,2 @@
+fnn Fiber v0.10.1 (d9b6bbd 2026-11-14) official aarch64-darwin release, sha256(fnn)=0ce71ba0ed58892e971fe3496d372bf95ed6efc21e6dec305f3f0ec0731c90c5
+ckb 0.202.0 (d0a6c95) devnet from fiber v0.10.1 tests/deploy harness; ckb-cli 1.15.0

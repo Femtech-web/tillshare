@@ -1,0 +1,11 @@
+{
+  "name": "tillshare",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev:api": "pnpm --filter @tillshare/settlement dev",
+    "dev:web": "pnpm --filter @tillshare/web dev",
+    "test": "pnpm --filter @tillshare/settlement test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules
+.next
+.secrets
+*.db
+*.db-*
+.env*
+!.env.example
+dist
+infra/testnet/run
+infra/devnet/run
+.DS_Store

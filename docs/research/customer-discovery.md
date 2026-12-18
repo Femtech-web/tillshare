@@ -12,11 +12,14 @@
 | S4 | Rue Saint Paul, *Consignment Partner FAQ* ([link](https://ruestpaul.com/pages/consignmentfaq)) | A Brooklyn shop's terms: partner gets 60%, store keeps 40%; monthly payouts via PayPal; returns deducted from the month's payout; 5 to 7 SKUs, swapped monthly | Partly read; check before quoting |
 | S5 | ConsignCloud feature page and Shopify listing ([link](https://consigncloud.com/features/consignor-management), [app](https://apps.shopify.com/consigncloud)) | Existing software tracks consignor balances, batches payouts by cash, check or ACH, and gives consignors a login | Search summary |
 | S6 | Other closures (headlines only): Painted Tree vendors ([KTVU](https://www.ktvu.com/news/painted-tree-vendors-met-chaos-stolen-goods-after-sudden-closure), [KOAA](https://www.koaa.com/news/local-news/selling-with-no-store-painted-tree-vendors-say-theyre-out-thousands-of-dollars-following-the-closure)); Littles boutique ([ABC11](https://abc11.com/post/littles-nc-childrens-boutique-closes-cary-raleigh-burlington-customers-vendors-workers-seek-money-owed/19858454/)) | The pattern repeats: a store closes and vendors seek money for goods already sold | Not read; used only as a pattern signal |
+| S8 | Painted Tree Boutiques closure, April 2026 ([WSMV](https://www.wsmv.com/2026/04/14/painted-tree-boutiques-closures-leave-hundreds-vendors-scrambling/), [KMOX](https://www.audacy.com/kmox/news/local/st-louis-makers-blindsided-as-painted-tree-boutiques-closes-all-locations), [ABC 33/40](https://abc3340.com/news/abc-3340-news-iteam/blindsided-vendors-scramble-after-sudden-painted-tree-boutiques-shutdown-highway-280-store-email-notice-no-comment-security-concerns), [Fox](https://www.fox4news.com/news/painted-tree-vendors-met-chaos-stolen-goods-after-sudden-closure)) | A vendor-booth chain closed every location by email. Vendors weren't paid the month's sales (one St. Louis vendor: $700); money owed goes to an expected Chapter 7 bankruptcy claims process. Some reported amounts unpaid since October, attributed to accounting "glitches" | Search summaries; not read in full |
 | S7 | Four Reddit threads (r/smallbusiness, r/EtsySellers) supplied by the team | Consignment tracking off-site, flea-market vendor payouts | **Not read**: our fetch tool can't open reddit.com. Excluded until someone pastes their text |
 
 ## 2. What the sources say
 
 **P1. Sold, but not paid.** Made Cleveland vendors could see their items selling and still weren't paid for months (S1). One said: "I was able to see that they were selling, but I was not getting paid for them." Payouts were first a month late, then stopped; promised dates kept moving ("the goalpost kept getting moved back"). Neighborhood Goods (S3) and other closures (S6) show the same thing at larger scale.
+
+**P1b. When the store fails, sold-but-unpaid money becomes a bankruptcy claim.** Painted Tree (S8) closed all its locations in April 2026. Vendors' sales for the month, already made and paid for by customers, became claims in an expected Chapter 7 liquidation. This is the exact failure Tillshare removes: under Tillshare, the vendor's share of each sale is settled before the store collects, so there is nothing left owing when the store closes.
 
 **P2. The store holds the money.** In every case the customer's payment lands with the store, and the maker's share is a debt the store pays later. "Ash controlled all the money, and we didn't have access to that" (S1). When the store is short of cash, closes, or stops responding, makers become unsecured creditors pursuing small claims.
 
@@ -82,12 +85,18 @@ All three journeys run on CKB testnet in the hosted product, including persisten
 
 | Claim | Evidence |
 |---|---|
-| Consignment payouts fail in public, repeatedly | Researched: S1 to S3, S6 |
+| Consignment payouts fail in public, repeatedly | Researched: S1 to S3, S6, S8 |
 | Monthly batch payouts are standard | Researched: S1, S4 |
 | Pass-through settlement works on unmodified Fiber | Measured on devnet and testnet (see `/proof`) |
 | Makers would switch shops or accept invites for per-sale settlement | **Not validated** |
 | Shops would give up float for less admin | **Not validated** |
 | Customers would pay over Fiber at a shop | **Not validated**; the largest risk |
+
+Testing script for a real brand or shop (feedback is recorded only if it is actually given, with permission):
+1. *Context, 2 minutes.* "How do you sell through other shops today? How and when are you paid?"
+2. *Try it, 5 minutes.* Brands: set up a test brand at /pilot, list one product and sell it to yourself. Shops: open /store, create a checkout and pay it.
+3. *Questions.* "What did you expect to happen to the money? Did anything confuse you? Would you consign through a shop that used this, or offer it as a shop? What would stop you?"
+4. *Record.* Date, role (brand or shop), the exact words, and what was changed because of them. Never paraphrase into a testimonial.
 
 Interview questions for the first conversations:
 - **Maker:** how many shops, how often paid, the longest wait, what the money is for.

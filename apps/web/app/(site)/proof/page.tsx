@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
-import { ago, ckb, ms, short } from "@/lib/format";
-import { Tier } from "@/components/ui";
+import { API, api, type PublicSale } from "@/lib/api";
+import { ago, ckb, ckbFee, ms, short } from "@/lib/format";
+import { Button, Disclosure, Notice, Skeleton, Tier } from "@/components/ui";
 import { SiteNav } from "@/components/site-nav";
 import { DEVNET } from "@/lib/devnet";
 
@@ -40,37 +40,84 @@ interface Metrics {
   latency_ms: { hold_to_brand_paid_p50: number | null; hold_to_settle_p50: number | null; hold_to_settle_p95: number | null; samples: number };
 }
 interface Steward {
-  last: { at: number; trigger: string; transfers: { from: string; amount: string; status: string; fee?: string | null }[] } | null;
+  last: { at: number; trigger: string; wallet_before: string; wallet_after: string; transfers: { from: string; amount: string; status: string; hash: string | null }[] } | null;
   floor_ckb: number;
 }
+type R = Record<string, unknown>;
 
-const SCENARIOS: { kind: string; title: string; body: string; earlier?: string }[] = [
-  { kind: "protected-sale", title: "A protected sale", body: "A real checkout paid by the demo wallet. The brand is paid, then the store settles." },
-  { kind: "tampered-checkout", title: "Tampered checkouts", body: "Five manipulated checkouts built from real invoices. The wallet must refuse every one, then pay a genuine one." },
+const SCENARIOS: { kind: string; title: string; type: string; tests: string; expected: string; actual: (r: R) => string; earlier?: string }[] = [
+  {
+    kind: "protected-sale",
+    title: "A protected sale",
+    type: "Completes a sale",
+    tests: "A real checkout paid by the demo wallet.",
+    expected: "The brand is paid first, then the store collects.",
+    actual: (r) => (r.state === "settled" ? `Completed in ${ms(r.ms as number)}: brand paid, then store collected.` : `Ended as ${String(r.state)}.`),
+  },
+  {
+    kind: "tampered-checkout",
+    title: "Tampered checkouts",
+    type: "Refuses an unsafe payment",
+    tests: "Five checkouts manipulated from real invoices: a swapped secret, tripled quantity, a replay, an impostor brand key, edited signed text.",
+    expected: "The wallet refuses all five before paying, then pays a genuine checkout.",
+    actual: (r) => {
+      const cases = (r.cases as { case: string; refused: boolean }[]) ?? [];
+      const bad = cases.filter((c) => !/genuine/i.test(c.case));
+      return `${bad.filter((c) => c.refused).length} of ${bad.length} tampered checkouts refused; the genuine checkout ${cases.some((c) => /genuine/i.test(c.case) && !c.refused) ? "paid" : "did not pay"}.`;
+    },
+  },
   {
     kind: "brand-fails-after-hold",
-    title: "Brand fails after payment",
-    body: "The brand drops off the network after the customer pays. The store's payment to the brand fails, so the customer is refunded and the store never collects.",
+    title: "Brand fails after the customer pays",
+    type: "Recovers from a failure",
+    tests: "The brand drops off the network after the customer's payment is held. Uses a test-only item.",
+    expected: "The store can't pay the brand, so it never collects; the customer's payment is released.",
+    actual: (r) =>
+      r.state === "refunded"
+        ? `Brand payment failed; customer's payment released${r.release_verified_ms ? `, confirmed by the store's node ${ms(r.release_verified_ms as number)} after the sale started` : ""}. The store collected nothing.`
+        : `Ended as ${String(r.state)}.`,
     earlier:
-      "One early run stopped at its pre-check: an earlier failure had left a route limit in the node's memory, so the scenario now sells a dedicated item over its own channel. Two later runs on 18 Dec stayed at “refunding”: the stricter release check waited for the store's node to stop listing the customer's payment, but fnn keeps an acknowledged removal listed until the channel's next update. The check now accepts an acknowledged removal; the next run passed with release verified in 830 ms.",
+      "One early run stopped at its pre-check because a previous failure had left a route limit in the node's memory; the scenario now sells a dedicated item over its own channel. Two runs on 18 Dec stayed at “refunding”: the stricter release check waited for the store's node to stop listing the customer's payment, but Fiber keeps an acknowledged removal listed until the channel's next update. The check now accepts an acknowledged removal.",
   },
-  { kind: "brand-offline-continuity", title: "One brand offline", body: "One brand is offline. Its sale is refused before money moves while the other brand keeps selling." },
+  {
+    kind: "brand-offline-continuity",
+    title: "One brand offline",
+    type: "Refuses an unsafe payment",
+    tests: "One brand's node is offline while the store keeps selling.",
+    expected: "That brand's checkout is refused before the customer pays; the other brand keeps selling.",
+    actual: (r) => {
+      const other = r.other_brand as { state?: string; ms?: number } | undefined;
+      return `Offline brand refused before payment; the other brand's sale ${other?.state === "settled" ? `completed in ${ms(other.ms)}` : `ended as ${other?.state}`}.`;
+    },
+  },
   {
     kind: "brand-spends-proceeds",
     title: "Brand pays its supplier",
-    body: "A brand pays its own supplier from sale proceeds, which frees room to receive more sales.",
+    type: "Completes a payment",
+    tests: "A brand pays its own supplier from sale proceeds.",
+    expected: "The supplier is paid over Fiber, and the brand's room to receive new sales grows by the same amount.",
+    actual: (r) => `Paid ${ckb(r.amount as string)} (fee ${ckbFee(r.fee as string)}); room to receive grew from ${ckb(r.receivable_before as string)} to ${ckb(r.receivable_after as string)}.`,
     earlier: "An earlier run read the balance before the channel had updated and reported no change. It now waits for the node to confirm the new balance.",
   },
   {
     kind: "burst",
     title: "Five sales at once",
-    body: "Five concurrent checkouts across both brands from one store channel.",
+    type: "Completes several sales",
+    tests: "Five checkouts across both brands, paid at the same moment from one store channel.",
+    expected: "All five complete, each with its brand paid first.",
+    actual: (r) => {
+      const refused = Object.keys((r.refused_before_payment as object) ?? {}).length;
+      return `${r.settled} of ${r.total} completed in ${ms(r.ms as number)}${refused ? `; ${refused} refused before payment` : ""}.`;
+    },
     earlier:
-      "Two earlier runs failed: in one, two of five sales were refused before payment for lack of capacity; in the other, two stayed unresolved past the 60 s limit. Both followed route-limit memory from the outage scenario, which now restores the brand's channel first.",
+      "Two earlier runs failed: in one, two of five sales were refused before payment for lack of capacity; in the other, two stayed unresolved past the 60-second limit. Both followed route-limit memory left by the outage scenario, which now restores the brand's channel first.",
   },
 ];
 
-function hashesOf(r: Record<string, unknown> | null): string[] {
+const STATUS = (s: string): [string, string] =>
+  s === "passed" ? ["✓ Passed", "text-moss"] : s === "running" ? ["Running…", "text-amber"] : s === "failed" ? ["✕ Failed", "text-brick"] : ["✕ Error", "text-brick"];
+
+function hashesOf(r: R | null): string[] {
   if (!r) return [];
   const out = new Set<string>();
   const walk = (v: unknown) => {
@@ -82,8 +129,6 @@ function hashesOf(r: Record<string, unknown> | null): string[] {
   return [...out];
 }
 
-const STATUS = (s: string) => (s === "passed" ? ["Passed", "text-moss"] : s === "running" ? ["Running…", "text-amber"] : s === "failed" ? ["Failed", "text-brick"] : ["Error", "text-brick"]);
-
 export default function Proof() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [pub, setPub] = useState<string[]>([]);
@@ -91,6 +136,7 @@ export default function Proof() {
   const [net, setNet] = useState<Network | null>(null);
   const [m, setM] = useState<Metrics | null>(null);
   const [steward, setSteward] = useState<Steward | null>(null);
+  const [recent, setRecent] = useState<PublicSale[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -108,9 +154,18 @@ export default function Proof() {
     load();
     api<Network>("/api/network").then(setNet).catch(() => undefined);
     api<Steward>("/api/steward").then(setSteward).catch(() => undefined);
-    const t = setInterval(load, 4000);
+    api<{ rows: PublicSale[] }>("/api/retailer/sales?status=settled&size=10")
+      .then((r) => setRecent(r.rows.slice(0, 5)))
+      .catch(() => setRecent([]));
+    const t = setInterval(load, 10_000);
     return () => clearInterval(t);
   }, [load]);
+
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(load, 2000);
+    return () => clearInterval(t);
+  }, [running, load]);
 
   async function run(kind: string) {
     setErr(null);
@@ -123,299 +178,510 @@ export default function Proof() {
   }
 
   const money = m?.money;
-  const failures = runs.filter((r) => r.status !== "passed" && r.status !== "running");
+  const latest = SCENARIOS.map((s) => runs.find((r) => r.kind === s.kind && r.status !== "running") ?? runs.find((r) => r.kind === s.kind));
+  const latestPassed = latest.filter((r) => r?.status === "passed").length;
+  const failures = runs.filter((r) => r.status === "failed" || r.status === "error").length;
+  const confirmed = money ? Number(money.brand_node_paid_confirmations) : null;
+  const balanced = money ? BigInt(money.invoice_volume) === BigInt(money.brand_receipts) + BigInt(money.store_gross_margin) : null;
+  const netOk = money ? BigInt(money.store_gross_margin) - BigInt(money.store_routing_fees) === BigInt(money.store_net_margin) : null;
+  const channels = (net?.nodes ?? []).flatMap((n) => n.channels ?? []);
+  const versions = [...new Set((net?.nodes ?? []).map((n) => n.version).filter(Boolean))];
 
   return (
     <>
       <SiteNav />
-      <section className="mx-auto max-w-[1180px] px-5 pb-24 pt-12 md:px-8 md:pt-16">
-        <p className="eyebrow text-moss">Evidence</p>
-        <h1 className="display mt-3 max-w-[16ch] text-[46px] leading-[1.02] text-forest md:text-[72px]">
+      <section className="mx-auto max-w-[1100px] px-5 pb-24 pt-12 md:px-8 md:pt-16">
+        <p className="eyebrow text-moss">Evidence · CKB testnet</p>
+        <h1 className="display mt-3 max-w-[18ch] text-[42px] leading-[1.02] text-forest md:text-[64px]">
           Don&apos;t take our <span className="accent">word</span> for it.
         </h1>
-        <p className="mt-6 max-w-2xl text-[17px] leading-relaxed text-ink-2">
-          Every claim on this site is backed by a real Fiber payment on CKB testnet. Each fact is labelled by who you have to trust to believe it.
+        <p className="mt-5 max-w-[60ch] text-[17px] leading-relaxed text-ink-2">
+          Every number here comes from real Fiber payments on CKB testnet, read back from the nodes that made them. Every sale has a public receipt you can check yourself.
         </p>
-        <div className="mt-8 grid gap-5 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
-          {(
-            [
-              ["verifiable", "Signatures and the payment secret. Check them yourself."],
-              ["node", "Live answers from the Fiber nodes we operate. Trust the node, or rerun with your own."],
-              ["chain", "Channel funding transactions on the public CKB testnet explorer."],
-              ["log", "Our own timestamps and labels. Context, not proof."],
-            ] as const
-          ).map(([k, t]) => (
-            <div key={k} className="flex flex-col items-start gap-2">
-              <Tier kind={k} />
-              <span className="text-ink-2">{t}</span>
-            </div>
-          ))}
-        </div>
 
-        <div id="ledger" className="mt-20 scroll-mt-24">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="eyebrow text-moss">Where the money went</p>
-            <Tier kind="node" />
-          </div>
-          <h2 className="display mt-3 text-[34px] text-forest md:text-[40px]">The reconciled ledger.</h2>
-          <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-ink-2">
-            After each sale settles, Tillshare asks the nodes what actually happened: what the store paid to reach the brand, what the brand&apos;s node recorded as paid,
-            and what the customer&apos;s wallet paid in fees. These are those answers, summed over {m?.settled ?? "—"} settled sales.
+        <dl className="mt-10 grid gap-x-8 gap-y-8 border-y border-line py-8 sm:grid-cols-2 lg:grid-cols-4">
+          <Summary value={m ? m.settled : null} label="Sales completed" note="Customer purchases where the brand was paid, then the store collected." />
+          <Summary
+            value={m && confirmed !== null ? `${confirmed} of ${m.settled}` : null}
+            label="Confirmed by the brand's node"
+            note="For each completed sale, the brand's own node reports its share as Paid."
+          />
+          <Summary
+            value={m ? (m.counts.refunded ?? 0) : null}
+            label="Payments refunded"
+            note={`Marked refunded only after the store's node confirmed the money was released.${m?.counts.missed ? ` ${m.counts.missed} missed collection.` : ""}`}
+          />
+          <Summary
+            value={runs.length ? `${latestPassed} of ${SCENARIOS.length}` : null}
+            label="Scenarios passing"
+            note="Latest run of each. Three deliberately make a payment fail or refuse it."
+          />
+        </dl>
+        {m && confirmed === m.settled && (
+          <p className="mt-4 text-[14px] text-ink">
+            <span aria-hidden className="text-moss">
+              ✓{" "}
+            </span>
+            No store collected a sale without first paying the brand.
           </p>
-          <div className="mt-8 overflow-hidden rounded-[18px] ring-1 ring-line">
-            <dl className="grid divide-y divide-line bg-card text-[14px] md:grid-cols-2 md:divide-x md:divide-y-0">
-              <div className="divide-y divide-line">
-                <Line k="Invoice amounts (what items sold for)" v={money && ckb(money.invoice_volume, 2)} />
-                <Line k="Received by brands (on their own nodes)" v={money && ckb(money.brand_receipts, 2)} accent />
-                <Line k="Store gross margin" v={money && ckb(money.store_gross_margin, 2)} />
-                <Line k="Store routing fees to pay brands" v={money && `−${ckb(money.store_routing_fees, 3)}`} />
-                <Line k="Store net margin" v={money && ckb(money.store_net_margin, 2)} strong />
-              </div>
-              <div className="divide-y divide-line">
-                <Line k="Customer routing fees (on top of the price)" v={money && ckb(money.customer_routing_fees, 3)} />
-                <Line k="Sales paid by outside wallets (fees not visible to us)" v={money?.sales_paid_by_external_wallets} />
-                <Line k="Brand-node 'Paid' confirmations" v={money && `${money.brand_node_paid_confirmations} of ${m?.settled}`} />
-                <Line k="Store capital turnover" v={m?.turnover != null ? `${m.turnover.toFixed(2)}×` : "—"} note={m ? `brand receipts ÷ ${ckb(m.store_committed, 0)} committed` : ""} />
-                <Line k="Hold to brand paid · to settled (median)" v={m ? `${ms(m.latency_ms.hold_to_brand_paid_p50)} · ${ms(m.latency_ms.hold_to_settle_p50)}` : "—"} />
-              </div>
-            </dl>
-          </div>
-          <p className="mt-3 text-[12px] text-muted">
-            Earlier versions of this page summed fees recorded when payments were sent, before they finished; that understated customer fees. Every figure here is now
-            read back from the nodes after settlement.
-          </p>
-          {m && (
-            <p className="mt-2 text-[12px] text-muted">
-              Most sales in flight at once: <span className="text-ink-2">{m.max_concurrent_brand_legs}</span>. {m.concurrency_note} All outcomes:{" "}
-              {Object.entries(m.counts)
-                .map(([k, v]) => `${v} ${k.replace("_", " ")}`)
-                .join(" · ")}
+        )}
+
+        <div className="mt-8 grid gap-6 md:grid-cols-[1fr_1.1fr]">
+          <div>
+            <h2 className="text-[15px] font-medium text-forest">Inspect a receipt</h2>
+            <p className="mt-1 text-[14px] text-ink-2">The latest completed sales. Each proof checks the brand&apos;s signature and the released payment secret.</p>
+            <ul className="mt-3 divide-y divide-line border-y border-line text-[14px]">
+              {recent === null &&
+                [0, 1, 2].map((i) => (
+                  <li key={i} className="py-2.5">
+                    <Skeleton className="h-5 w-full" />
+                  </li>
+                ))}
+              {recent?.map((s) => (
+                <li key={s.id}>
+                  <Link href={`/proof/${s.payment_hash}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-forest">
+                    <span>
+                      {s.product.title} <span className="text-ink-2">· {s.order}</span>
+                    </span>
+                    <span className="shrink-0 text-ink-2">{ago(s.created_at)} →</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[13px] text-ink-2">
+              Every sale is listed in the{" "}
+              <Link href="/store#activity" className="text-forest underline underline-offset-4">
+                store&apos;s sales history
+              </Link>
               .
             </p>
-          )}
-        </div>
-
-        <div className="mt-24 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="eyebrow text-moss">Scenarios · live on {net?.network ?? "testnet"}</p>
-            <h2 className="display mt-3 text-[34px] text-forest md:text-[40px]">Six scenarios, real payments.</h2>
           </div>
-          <p className="max-w-sm text-[13px] text-ink-2">
-            Three are safe for anyone to run. The other three briefly take a brand offline or use the store&apos;s capacity, so only the operator runs them, away from
-            visitors&apos; checkouts. Their latest evidence is shown.
-          </p>
-        </div>
-        {err && (
-          <p role="alert" className="mt-6 rounded-lg bg-brick-2 px-4 py-3 text-[14px] text-brick">
-            {err}
-          </p>
-        )}
-        <ul className="mt-8 divide-y divide-line border-y border-line">
-          {SCENARIOS.map((s) => {
-            const mine = runs.filter((r) => r.kind === s.kind);
-            const last = mine[0];
-            const canRun = pub.includes(s.kind);
-            const hashes = hashesOf(last?.result ?? null);
-            const [label, tone] = last ? STATUS(last.status) : ["Not run yet", "text-muted"];
-            return (
-              <li key={s.kind} className="grid gap-4 py-6 md:grid-cols-[1.1fr_1fr_auto] md:gap-10">
-                <div>
-                  <h3 className="display text-[22px] text-forest">{s.title}</h3>
-                  <p className="mt-1.5 text-[14px] leading-relaxed text-ink-2">{s.body}</p>
-                  {s.earlier && <p className="mt-2 text-[12px] leading-snug text-muted">Earlier failure: {s.earlier}</p>}
-                </div>
-                <div className="text-[13px]">
-                  <p className={tone}>
-                    {label}
-                    {last?.finished_at && <span className="text-ink-2"> · {ms(last.finished_at - last.started_at)} · {ago(last.finished_at)}</span>}
-                  </p>
-                  {s.kind === "tampered-checkout" && Array.isArray(last?.result?.cases) && (
-                    <ul className="mt-2 space-y-0.5 text-ink-2">
-                      {(last!.result!.cases as { case: string; refused: boolean }[]).map((c) => (
-                        <li key={c.case}>
-                          <span className={c.refused ? "text-moss" : "text-brick"}>{c.refused ? "refused" : "paid"}</span> · {c.case}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {typeof last?.result?.error === "string" && <p className="mt-1 text-brick">{last.result.error as string}</p>}
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-                    {hashes.slice(0, 5).map((h) => (
-                      <Link key={h} href={`/proof/${h}`} className="font-mono text-[11px] text-forest underline underline-offset-4">
-                        {short(h, 8, 4)}
-                      </Link>
-                    ))}
-                  </div>
-                  {mine.length > 1 && (
-                    <p className="mt-2 text-[12px] text-muted">
-                      History: {mine.filter((r) => r.status === "passed").length} passed, {mine.filter((r) => r.status === "failed" || r.status === "error").length} failed of{" "}
-                      {mine.length} runs
-                    </p>
-                  )}
-                </div>
-                <div className="md:text-right">
-                  {canRun ? (
-                    <button
-                      onClick={() => run(s.kind)}
-                      disabled={!!running}
-                      className="rounded-full px-4 py-2 text-[13px] text-forest ring-1 ring-forest/30 transition hover:ring-forest disabled:opacity-40"
-                    >
-                      {last?.status === "running" ? "Running…" : "Run on testnet"}
-                    </button>
-                  ) : (
-                    <span className="inline-block rounded-full bg-ivory-2 px-3 py-1.5 text-[12px] text-ink-2">Operator-run</span>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        {failures.length > 0 && (
-          <p className="mt-4 text-[12px] text-muted">
-            {failures.length} failed runs are kept in the history above and in the archived evidence, not deleted. In none of them did a store collect without the
-            brand being paid.
-          </p>
-        )}
-
-        <div id="steward" className="mt-24 grid scroll-mt-24 gap-10 md:grid-cols-[1fr_1.2fr]">
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="eyebrow text-moss">Keeping the demo open</p>
-              <Tier kind="node" />
-            </div>
-            <h2 className="display mt-3 text-[34px] text-forest">Liquidity steward.</h2>
-            <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
-              On testnet, money only flows one way: customer to store to brand. So that the demo can keep selling, the steward sends brand proceeds back around the
-              hub to the demo wallet once the store&apos;s room to pay falls below {steward?.floor_ckb ?? "—"} CKB. It never touches capacity reserved for an open
-              checkout, and never moves a pilot brand&apos;s balance. In a real deployment, brands spend their proceeds instead.
-            </p>
-          </div>
-          <div className="rounded-[18px] bg-card p-5 ring-1 ring-line">
-            {steward?.last ? (
-              <>
-                <p className="text-[13px] text-ink-2">
-                  Last run {ago(steward.last.at)} · {steward.last.trigger}
-                </p>
-                <ul className="mt-3 divide-y divide-line text-[13px]">
-                  {steward.last.transfers.map((t, i) => (
-                    <li key={i} className="flex justify-between gap-3 py-2">
-                      <span className="capitalize text-ink">{t.from.replace("-", " ")}</span>
-                      <span className="num text-ink-2">
-                        {ckb(t.amount, 1)} · <span className={t.status === "Success" ? "text-moss" : "text-brick"}>{t.status}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="text-[13px] text-ink-2">No steward run recorded yet on this deployment.</p>
-            )}
+          <div className="rounded-[16px] bg-ivory-2 p-5 text-[14px]">
+            <h2 className="text-[15px] font-medium text-forest">What the words mean</h2>
+            <dl className="mt-3 space-y-2.5">
+              <Term t="Sale">One customer buying one item at the store.</Term>
+              <Term t="Payment">Money moving between two parties over Fiber. Every sale has two: customer to store, and store to brand, linked by one lock.</Term>
+              <Term t="Scenario">A scripted test on testnet. Some are meant to fail a payment, to show nothing unsafe happens.</Term>
+              <Term t="Proof">A page for one sale: the brand&apos;s signed terms, the released secret, and what each node reports.</Term>
+            </dl>
           </div>
         </div>
 
-        <div className="mt-24">
+        <section id="ledger" className="mt-24 scroll-mt-24">
           <div className="flex flex-wrap items-center gap-3">
-            <p className="eyebrow text-moss">The network behind it</p>
+            <h2 className="display text-[32px] text-forest md:text-[40px]">Where the money went</h2>
+            <Tier kind="node" />
+          </div>
+          <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-ink-2">
+            After each sale completes, Tillshare asks the store&apos;s, the brand&apos;s and the customer wallet&apos;s nodes what actually moved, and records their answers. These
+            are those answers, summed over {m?.settled ?? "—"} completed sales.
+          </p>
+
+          <div className="mt-8 grid gap-px overflow-hidden rounded-[18px] bg-line ring-1 ring-line md:grid-cols-3">
+            <Group title="Customers paid">
+              <Fig k="Item prices" v={money && ckb(money.invoice_volume)} />
+              <Fig k="Network fees, on top" v={money && ckbFee(money.customer_routing_fees)} />
+              <Fig k="Total paid" v={money && ckb(BigInt(money.invoice_volume) + BigInt(money.customer_routing_fees))} strong />
+            </Group>
+            <Group title="Brands received">
+              <Fig k="Their shares" v={money && ckb(money.brand_receipts)} strong />
+              <Fig k="Confirmed Paid on the brand's node" v={money && `${money.brand_node_paid_confirmations} of ${m?.settled}`} />
+            </Group>
+            <Group title="The store kept">
+              <Fig k="Margin on item prices" v={money && ckb(money.store_gross_margin)} />
+              <Fig k="Less fees to pay brands" v={money && `−${ckbFee(money.store_routing_fees)}`} />
+              <Fig k="Net margin" v={money && ckb(money.store_net_margin)} strong />
+            </Group>
+          </div>
+
+          {money && (
+            <ul className="mt-4 space-y-1.5 text-[14px] text-ink">
+              <li>
+                <span aria-hidden className={balanced ? "text-moss" : "text-brick"}>
+                  {balanced ? "✓ " : "✕ "}
+                </span>
+                Item prices ({ckb(money.invoice_volume)}) {balanced ? "equal" : "do not equal"} brand shares plus store margin (
+                {ckb(BigInt(money.brand_receipts) + BigInt(money.store_gross_margin))})
+                {balanced ? ", to the last shannon." : `: a difference of ${ckbFee(BigInt(money.invoice_volume) - BigInt(money.brand_receipts) - BigInt(money.store_gross_margin))}.`}
+              </li>
+              <li>
+                <span aria-hidden className={netOk ? "text-moss" : "text-brick"}>
+                  {netOk ? "✓ " : "✕ "}
+                </span>
+                Net margin {netOk ? "equals" : "does not equal"} margin less the store&apos;s fees, exactly.
+              </li>
+              <li className="text-ink-2">
+                Not included: {m?.counts.refunded ?? 0} refunded and {m?.counts.expired ?? 0} expired checkouts, where the store kept nothing.
+                {Number(money.sales_paid_by_external_wallets) > 0 ? ` ${money.sales_paid_by_external_wallets} sales were paid from outside wallets; their fees aren't visible to us.` : ""}
+              </li>
+            </ul>
+          )}
+
+          <Disclosure summary="Exact values, timing and sources" className="mt-6">
+            <div className="grid gap-6 text-[13px] md:grid-cols-2">
+              <dl className="space-y-1.5">
+                {money &&
+                  Object.entries(money).map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-3">
+                      <dt className="text-ink-2">{k.replace(/_/g, " ")}</dt>
+                      <dd className="num font-mono text-[12px]">{v}</dd>
+                    </div>
+                  ))}
+                <p className="pt-1 text-[12px] text-ink-2">Amounts in shannons (1 CKB = 100,000,000 shannons).</p>
+              </dl>
+              <div className="space-y-2 text-ink-2">
+                <p>
+                  Median time from the customer&apos;s payment being held to the brand being paid: <span className="text-ink">{ms(m?.latency_ms.hold_to_brand_paid_p50)}</span>;
+                  to the sale completing: <span className="text-ink">{ms(m?.latency_ms.hold_to_settle_p50)}</span> (95th percentile {ms(m?.latency_ms.hold_to_settle_p95)}).
+                </p>
+                <p>
+                  Most sales in flight at the same moment: <span className="text-ink">{m?.max_concurrent_brand_legs ?? "—"}</span>. Observed, not a throughput benchmark.
+                </p>
+                <p>
+                  Earlier versions of this page added up fees recorded when payments were sent, before they finished, which understated customer fees. Every figure is now
+                  read back from the nodes after the sale completes.
+                </p>
+                <p>
+                  Raw data:{" "}
+                  <a href={`${API}/api/metrics`} target="_blank" rel="noreferrer" className="text-forest underline underline-offset-4">
+                    metrics
+                  </a>{" "}
+                  ·{" "}
+                  <a href={`${API}/api/ledger`} target="_blank" rel="noreferrer" className="text-forest underline underline-offset-4">
+                    per-sale ledger
+                  </a>
+                </p>
+              </div>
+            </div>
+          </Disclosure>
+        </section>
+
+        <section id="scenarios" className="mt-24 scroll-mt-24">
+          <h2 className="display text-[32px] text-forest md:text-[40px]">Six scenarios on testnet</h2>
+          <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-ink-2">
+            Three can be run by anyone. The other three briefly take a brand offline or use the store&apos;s capacity, so only the operator runs them, away from
+            visitors&apos; checkouts. Every run is kept, including failures. Open a scenario for what it tests and its evidence.
+          </p>
+          {err && (
+            <Notice tone="error" className="mt-4">
+              {err}
+            </Notice>
+          )}
+          <ul className="mt-8 divide-y divide-line border-y border-line">
+            {SCENARIOS.map((s, i) => {
+              const mine = runs.filter((r) => r.kind === s.kind);
+              const last = latest[i];
+              const [label, tone] = last ? STATUS(last.status) : ["Not run yet", "text-ink-2"];
+              const hashes = hashesOf(last?.result ?? null);
+              const canRun = pub.includes(s.kind);
+              const failed = mine.filter((r) => r.status === "failed" || r.status === "error").length;
+              return (
+                <li key={s.kind} className="py-5">
+                  <details className="group">
+                    <summary className="grid cursor-pointer list-none gap-2 md:grid-cols-[1.4fr_1fr_auto] md:items-center md:gap-8 [&::-webkit-details-marker]:hidden">
+                      <span>
+                        <span className="flex items-center gap-2">
+                          <span aria-hidden className="inline-block text-forest transition group-open:rotate-90">
+                            ›
+                          </span>
+                          <span className="display text-[20px] text-forest">{s.title}</span>
+                        </span>
+                        <span className="ml-5 block text-[13px] text-ink-2">{s.type}</span>
+                      </span>
+                      <span className="ml-5 text-[14px] md:ml-0">
+                        <span className={tone}>{label}</span>
+                        {last?.finished_at && <span className="text-ink-2"> · {ago(last.finished_at)}</span>}
+                      </span>
+                      <span className="ml-5 md:ml-0">
+                        {canRun ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={!!running}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              run(s.kind);
+                            }}
+                          >
+                            {running === s.kind ? "Running…" : "Run it now"}
+                          </Button>
+                        ) : (
+                          <span className="inline-block rounded-full bg-ivory-2 px-3 py-1.5 text-[12px] text-ink-2">Operator-run</span>
+                        )}
+                      </span>
+                    </summary>
+                    <div className="ml-5 mt-4 grid gap-4 text-[14px] md:grid-cols-3">
+                      <div>
+                        <p className="text-[12px] text-ink-2">What&apos;s tested</p>
+                        <p className="mt-1 text-ink">{s.tests}</p>
+                      </div>
+                      <div>
+                        <p className="text-[12px] text-ink-2">Expected</p>
+                        <p className="mt-1 text-ink">{s.expected}</p>
+                      </div>
+                      <div>
+                        <p className="text-[12px] text-ink-2">Latest result</p>
+                        <p className="mt-1 text-ink">
+                          {last?.status === "passed" && last.result
+                            ? s.actual(last.result)
+                            : last
+                              ? `${label}. ${typeof last.result?.error === "string" ? last.result.error : ""}`
+                              : "No runs yet."}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="ml-5 mt-4 space-y-2 text-[13px] text-ink-2">
+                      {hashes.length > 0 && (
+                        <p className="flex flex-wrap gap-x-3 gap-y-1">
+                          <span>Evidence:</span>
+                          {hashes.slice(0, 5).map((h) => (
+                            <Link key={h} href={`/proof/${h}`} className="font-mono text-[12px] text-forest underline underline-offset-4">
+                              {short(h, 8, 4)}
+                            </Link>
+                          ))}
+                        </p>
+                      )}
+                      <p>
+                        History: {mine.length - failed} passed, {failed} failed, across {mine.length} runs.
+                      </p>
+                      {s.earlier && <p className="max-w-[80ch]">Earlier failures: {s.earlier}</p>}
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+          {failures > 0 && (
+            <p className="mt-3 text-[13px] text-ink-2">
+              {failures} failed runs are kept in the history and in the archived evidence. In none did a store collect without paying the brand.
+            </p>
+          )}
+        </section>
+
+        <section id="network" className="mt-24 scroll-mt-24">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="display text-[32px] text-forest md:text-[40px]">The Fiber nodes</h2>
             <Tier kind="node" />
             <Tier kind="chain" />
           </div>
-          <h2 className="display mt-3 text-[34px] text-forest md:text-[40px]">{net ? `${net.nodes.length} unmodified` : "Unmodified"} Fiber v0.10.1 nodes.</h2>
-          <p className="mt-3 max-w-2xl text-[14px] text-ink-2">
-            Operated by Tillshare on one testnet host. The pilot node holds the balances of every visitor-created pilot brand; demo brands each have their own.
+          <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-ink-2">
+            {net
+              ? `${net.nodes.length} unmodified Fiber nodes (${versions.join(", ") || "version unknown"}) with ${channels.length} channels, ${channels.filter((c) => c.state === "ChannelReady").length} ready.`
+              : "Loading the nodes…"}{" "}
+            Tillshare operates all of them on one testnet host. Demo brands each have their own node; visitor-created pilot brands share one pilot node. Each channel&apos;s
+            funding transaction is on the public CKB testnet explorer.
           </p>
-          <div className="mt-6 overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-[13px]">
-              <thead className="text-ink-2">
-                <tr className="border-b border-line">
-                  <th className="py-2 font-normal">Role</th>
-                  <th className="py-2 font-normal">Node key</th>
-                  <th className="py-2 font-normal">Version</th>
-                  <th className="py-2 font-normal">Channels (funding transaction)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line align-top">
-                {(net?.nodes ?? []).map((n) => (
-                  <tr key={n.role}>
-                    <td className="py-3 capitalize text-ink">{n.role.replace("-", " ")}</td>
-                    <td className="py-3 font-mono text-[12px] text-ink-2">{short(n.pubkey, 10, 6)}</td>
-                    <td className="py-3 text-ink-2">{n.version ? `${n.version} · ${n.commit}` : n.error}</td>
-                    <td className="py-3 text-ink-2">
-                      {(n.channels ?? []).map((c) => (
-                        <div key={(c.funding_tx ?? "") + c.peer}>
-                          {c.state} · local {ckb(c.local, 1)}{" "}
-                          {c.explorer ? (
-                            <a href={c.explorer} target="_blank" rel="noreferrer" className="font-mono text-forest underline underline-offset-4">
-                              {short(c.funding_tx, 8, 4)}
-                            </a>
-                          ) : (
-                            <span className="font-mono">{short(c.funding_tx, 8, 4)}</span>
-                          )}
-                        </div>
-                      ))}
-                    </td>
+          <Disclosure summary="Node keys, versions and channels" className="mt-5">
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-[13px]">
+                <thead className="text-ink-2">
+                  <tr className="border-b border-line">
+                    <th className="py-2 font-normal">Role</th>
+                    <th className="py-2 font-normal">Node key</th>
+                    <th className="py-2 font-normal">Version</th>
+                    <th className="py-2 font-normal">Channels (funding transaction)</th>
                   </tr>
+                </thead>
+                <tbody className="divide-y divide-line align-top">
+                  {(net?.nodes ?? []).map((n) => (
+                    <tr key={n.role}>
+                      <td className="py-3 capitalize text-ink">{n.role.replace("-", " ")}</td>
+                      <td className="py-3 font-mono text-[12px] text-ink-2">{short(n.pubkey, 10, 6)}</td>
+                      <td className="py-3 text-ink-2">{n.version ? `${n.version} · ${n.commit}` : n.error}</td>
+                      <td className="py-3 text-ink-2">
+                        {(n.channels ?? []).map((c) => (
+                          <div key={(c.funding_tx ?? "") + c.peer}>
+                            {c.state} · local {ckb(c.local)}{" "}
+                            {c.explorer ? (
+                              <a href={c.explorer} target="_blank" rel="noreferrer" className="font-mono text-forest underline underline-offset-4">
+                                {short(c.funding_tx, 8, 4)}
+                              </a>
+                            ) : (
+                              <span className="font-mono">{short(c.funding_tx, 8, 4)}</span>
+                            )}
+                          </div>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="divide-y divide-line text-[13px] md:hidden">
+              {(net?.nodes ?? []).map((n) => (
+                <li key={n.role} className="py-3">
+                  <p className="capitalize text-ink">
+                    {n.role.replace("-", " ")} <span className="font-mono text-[12px] text-ink-2">{short(n.pubkey, 8, 4)}</span>
+                  </p>
+                  <p className="text-ink-2">{n.version ? `${n.version} · ${n.commit}` : n.error}</p>
+                  {(n.channels ?? []).map((c) => (
+                    <p key={(c.funding_tx ?? "") + c.peer} className="text-ink-2">
+                      {c.state} · {ckb(c.local)}{" "}
+                      {c.explorer && (
+                        <a href={c.explorer} target="_blank" rel="noreferrer" className="font-mono text-forest underline underline-offset-4">
+                          {short(c.funding_tx, 6, 4)}
+                        </a>
+                      )}
+                    </p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+          <Disclosure summary="How the demo keeps its liquidity (steward)" className="mt-4">
+            <div className="max-w-[70ch] space-y-3 text-[14px] text-ink-2">
+              <p>
+                On testnet, money only flows one way: customer to store to brand. So that visitors can keep buying, an operator-run steward sends demo-brand proceeds and
+                store margin above its committed capital back around to the demo wallet. It never moves a pilot brand&apos;s balance and never touches capacity reserved for an
+                open checkout. In a real deployment, brands spend their own proceeds.
+              </p>
+              {steward?.last ? (
+                <div>
+                  <p className="text-ink">
+                    Last run {ago(steward.last.at)} ({steward.last.trigger}): wallet {ckb(steward.last.wallet_before)} → {ckb(steward.last.wallet_after)}.
+                  </p>
+                  <ul className="mt-1">
+                    {steward.last.transfers.map((t, i) => (
+                      <li key={i}>
+                        {t.from.replace("-", " ")}: {ckb(t.amount)}, final status <span className={t.status === "Success" ? "text-moss" : "text-brick"}>{t.status}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p>No steward run recorded on this deployment yet.</p>
+              )}
+            </div>
+          </Disclosure>
+          <Disclosure summary="Before we built the product: the devnet feasibility record" className="mt-4">
+            <div className="grid gap-6 md:grid-cols-[1fr_1.2fr]">
+              <div className="text-[14px] text-ink-2">
+                <p>{DEVNET.summary}</p>
+                <a href={DEVNET.link} target="_blank" rel="noreferrer" className="mt-3 inline-block text-forest underline underline-offset-4">
+                  Raw devnet evidence
+                </a>
+              </div>
+              <ul className="divide-y divide-line text-[13px]">
+                {DEVNET.results.map((r) => (
+                  <li key={r.test} className="flex justify-between gap-6 py-2">
+                    <span className="text-ink">{r.test}</span>
+                    <span className="shrink-0 text-right text-ink-2">{r.result}</span>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              </ul>
+            </div>
+          </Disclosure>
+        </section>
 
-        <div className="mt-24 grid gap-12 md:grid-cols-[1fr_1.2fr]">
-          <div>
-            <p className="eyebrow text-moss">Before we built anything</p>
-            <h2 className="display mt-3 text-[34px] text-forest">The feasibility record.</h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-2">{DEVNET.summary}</p>
-            <a href={DEVNET.link} target="_blank" rel="noreferrer" className="mt-4 inline-block text-[14px] text-forest underline underline-offset-4">
-              Raw devnet evidence
-            </a>
-          </div>
-          <ul className="divide-y divide-line text-[14px]">
-            {DEVNET.results.map((r) => (
-              <li key={r.test} className="flex justify-between gap-6 py-3">
-                <span className="text-ink">{r.test}</span>
-                <span className="shrink-0 text-right text-ink-2">{r.result}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div id="limits" className="mt-24 scroll-mt-24">
-          <p className="eyebrow text-moss">Limits, stated plainly</p>
-          <h2 className="display mt-3 text-[34px] text-forest md:text-[40px]">What Tillshare does not guarantee.</h2>
-          <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-2">
-            {LIMITS.map(([t, b]) => (
-              <div key={t} className="border-t border-line pt-4">
-                <h3 className="text-[16px] text-ink">{t}</h3>
-                <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{b}</p>
+        <section id="limits" className="mt-24 scroll-mt-24">
+          <h2 className="display text-[32px] text-forest md:text-[40px]">What this does and doesn&apos;t show</h2>
+          <div className="mt-8 grid gap-x-12 gap-y-10 md:grid-cols-2">
+            {CLAIMS.map(([title, items]) => (
+              <div key={title}>
+                <h3 className="text-[15px] font-medium text-forest">{title}</h3>
+                <ul className="mt-3 space-y-2 text-[14px] leading-relaxed text-ink-2">
+                  {items.map((x) => (
+                    <li key={x} className="flex gap-2">
+                      <span aria-hidden>–</span>
+                      <span>{x}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       </section>
     </>
   );
 }
 
-function Line({ k, v, note, accent, strong }: { k: string; v: React.ReactNode; note?: string; accent?: boolean; strong?: boolean }) {
+function Summary({ value, label, note }: { value: React.ReactNode; label: string; note: string }) {
   return (
-    <div className={`flex items-baseline justify-between gap-4 px-5 py-3.5 ${strong ? "bg-forest text-ivory" : ""}`}>
-      <dt className={strong ? "text-ivory/80" : "text-ink-2"}>
-        {k}
-        {note && <span className="block text-[11px] text-muted">{note}</span>}
-      </dt>
-      <dd className={`num shrink-0 ${accent ? "text-moss" : strong ? "text-citron" : "text-ink"}`}>{v ?? "—"}</dd>
+    <div>
+      <dt className="text-[14px] text-ink">{label}</dt>
+      <dd>
+        <span className="display num mt-1 block text-[38px] leading-none text-forest">{value ?? <Skeleton className="h-9 w-20" />}</span>
+        <span className="mt-2 block text-[13px] leading-snug text-ink-2">{note}</span>
+      </dd>
     </div>
   );
 }
 
-const LIMITS: [string, string][] = [
-  ["Sales outside a verified checkout", "If a store takes cash, or a customer pays an invoice without the wallet's checks, the brand is not protected. The wallet refuses tampered invoices; it cannot stop a store from never creating one."],
-  ["Store expiry exposure", "Once a store pays the brand it must collect before the customer's payment expires. A store that stays offline past that loses the brand's share: the brand keeps it, the customer gets the payment back, and the sale is recorded as missed collection."],
-  ["Brands need an always-online node", "The brand's node must be reachable when the sale happens. Offline brands are refused before customer money moves, and their sales pause."],
-  ["Liquidity limits concurrency", "The store can have only as many brand payments in flight as its channel can fund, and a brand can receive only up to its channel capacity until it spends."],
-  ["Route memory after a failure", "After a failed payment, a Fiber node remembers that route's limit for about 30 minutes. Tillshare checks routes before customers pay, so this appears as a refusal, not a stuck payment."],
-  ["Testnet only, operated by us", "Every node, including the demo wallet, the demo brands and the shared pilot node, is operated by Tillshare on CKB testnet with test CKB. The demo businesses are fictional. Pilot brands are created by visitors but don't run their own nodes."],
-  ["Not production authentication", "Workspaces use signed browser tokens. Pilot brands are private to the browser that created them. There are no accounts, passwords or recovery yet."],
-  ["The brand directory is ours", "The wallet trusts brand keys from Tillshare's directory. In production each brand would publish its key itself, and the wallet would pin it."],
-  ["Not audited", "This is new software on a pre-1.0 payment network. Nothing here has been security audited."],
+function Term({ t, children }: { t: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[84px_1fr] gap-3">
+      <dt className="font-medium text-forest">{t}</dt>
+      <dd className="text-ink-2">{children}</dd>
+    </div>
+  );
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="bg-card p-5">
+      <h3 className="text-[13px] font-medium text-ink-2">{title}</h3>
+      <dl className="mt-3 space-y-2.5">{children}</dl>
+    </div>
+  );
+}
+
+function Fig({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean }) {
+  return (
+    <div className={`flex items-baseline justify-between gap-3 ${strong ? "border-t border-line pt-2.5" : ""}`}>
+      <dt className={`text-[14px] ${strong ? "text-ink" : "text-ink-2"}`}>{k}</dt>
+      <dd className={`num shrink-0 ${strong ? "display text-[20px] text-forest" : "text-[14px] text-ink"}`}>{v ?? "—"}</dd>
+    </div>
+  );
+}
+
+const CLAIMS: [string, string[]][] = [
+  [
+    "Demonstrated on testnet",
+    [
+      "On every completed sale, the brand was paid before the store collected, confirmed by the brand's own node.",
+      "Tampered checkouts are refused before the customer pays.",
+      "If the brand can't be paid after the customer pays, the customer's payment is released and the store collects nothing.",
+      "An offline brand's sales are refused before payment while other brands keep selling.",
+      "A brand can pay its supplier from proceeds and restock straight away.",
+      "Five concurrent sales from one store channel.",
+    ],
+  ],
+  [
+    "Operational today",
+    [
+      "The hosted product on CKB testnet with test CKB, and seven unmodified Fiber v0.10.1 nodes, all operated by Tillshare.",
+      "Pilot brands that persist, sell through Common Room, and see their sales and statements.",
+      "A custodial demo wallet for customers, and a verify kit for paying from your own Fiber node.",
+    ],
+  ],
+  [
+    "Not yet tested live",
+    [
+      "The timeout path where a customer's payment expires on its own (needs a wait of 16 hours or more). Covered by unit tests.",
+      "The missed-collection outcome, where the store fails to collect after paying the brand. Covered by unit tests only.",
+      "A customer paying from a wallet we don't operate: none recorded yet.",
+      "More than five sales in flight at once.",
+    ],
+  ],
+  [
+    "Not guaranteed",
+    [
+      "Sales outside a verified checkout: a store can still take cash, or show an invoice that skips the checks.",
+      "After paying the brand, the store must collect before the customer's payment expires (about 16 hours here), or it bears the loss.",
+      "A brand needs an always-online node; an offline brand's sales pause.",
+      "A store can have only as many brand payments in flight as its channel can fund.",
+      "After a failed payment, a Fiber node avoids that route for about 30 minutes, which can cause refusals.",
+    ],
+  ],
+  [
+    "Needed before a real commercial pilot",
+    [
+      "Brands running their own node, or a hosted one they control, and publishing their own keys.",
+      "Real accounts and authentication; today workspaces use browser tokens.",
+      "A stable-value asset and mainnet, and a returns flow after a sale completes.",
+      "A security audit of the settlement service.",
+      "Conversations with real makers and shops. We have researched the problem but not validated it with users.",
+    ],
+  ],
 ];

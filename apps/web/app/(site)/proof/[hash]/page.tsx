@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { API, api } from "@/lib/api";
-import { ckb, ms, short } from "@/lib/format";
+import { ckb, ckbFee, ms, short } from "@/lib/format";
 import { Hash, StatePill, Tier } from "@/components/ui";
 import { SiteNav } from "@/components/site-nav";
 
@@ -32,12 +32,12 @@ interface ProofDoc {
 function Row({ ok, label, children }: { ok: boolean | null; label: string; children?: React.ReactNode }) {
   return (
     <li className="grid grid-cols-[22px_1fr] gap-3 py-3">
-      <span className={`mt-0.5 grid h-5 w-5 place-items-center rounded-full text-[11px] ${ok === null ? "bg-ivory-2 text-muted" : ok ? "bg-moss text-ivory" : "bg-brick text-ivory"}`}>
+      <span className={`mt-0.5 grid h-5 w-5 place-items-center rounded-full text-[11px] ${ok === null ? "bg-ivory-2 text-ink-2" : ok ? "bg-moss text-ivory" : "bg-brick text-ivory"}`}>
         {ok === null ? "·" : ok ? "✓" : "✕"}
       </span>
       <div>
         <p className="text-[15px]">{label}</p>
-        {children && <div className="mt-1 text-[13px] leading-relaxed text-muted">{children}</div>}
+        {children && <div className="mt-1 text-[13px] leading-relaxed text-ink-2">{children}</div>}
       </div>
     </li>
   );
@@ -135,7 +135,7 @@ export default function SaleProof() {
             )}
           </Row>
         </ul>
-        <p className="border-t border-line px-6 py-3 text-[12px] text-muted">
+        <p className="border-t border-line px-6 py-3 text-[12px] text-ink-2">
           Signatures were checked by an uninvolved node ({iv.verifier_node}) with fnn&apos;s own invoice parser. To check them yourself, call{" "}
           <span className="font-mono">parse_invoice</span> on the two invoices below from any Fiber node.
         </p>
@@ -151,7 +151,7 @@ export default function SaleProof() {
           <Row ok={storeLeg ? storeLeg.status === "Success" : null} label={`Store's node: payment to the brand ${storeLeg?.status ?? "not started"}`}>
             {storeLeg && (
               <>
-                Routing fee {ckb(storeLeg.fee, 4)}, completed {new Date(storeLeg.node_updated_at).toLocaleTimeString()} (node clock).{" "}
+                Routing fee {ckbFee(storeLeg.fee)}, completed {new Date(storeLeg.node_updated_at).toLocaleTimeString()} (node clock).{" "}
                 {storeLeg.preimage_matches ? "The secret it learned is the one shown above." : ""}
               </>
             )}
@@ -161,7 +161,7 @@ export default function SaleProof() {
             {customer && (
               <>
                 {p.sale.state === "refunded" && customer.status === "Failed" ? "Failed means the held payment was returned to the customer. " : ""}
-                Routing fee {ckb(customer.fee, 4)}, {ms(customer.node_updated_at - customer.created_at)} from send to final state.
+                Routing fee {ckbFee(customer.fee)}, {ms(customer.node_updated_at - customer.created_at)} from send to final state.
               </>
             )}
           </Row>
@@ -176,7 +176,7 @@ export default function SaleProof() {
         <ol className="px-6 py-4 font-mono text-[12px]">
           {p.tillshare_log.events.map((e, i) => (
             <li key={i} className="grid grid-cols-[110px_1fr] gap-3 py-1">
-              <span className="text-muted">
+              <span className="text-ink-2">
                 +{ms(e.at - p.tillshare_log.events[0]!.at)}
               </span>
               <span>
@@ -187,7 +187,7 @@ export default function SaleProof() {
           ))}
         </ol>
         {settledEvent && p.tillshare_log.brand_paid_at && (
-          <p className="border-t border-line px-6 py-3 text-[12px] text-muted">
+          <p className="border-t border-line px-6 py-3 text-[12px] text-ink-2">
             Brand paid {ms(p.tillshare_log.brand_paid_at - (p.tillshare_log.held_at ?? p.tillshare_log.brand_paid_at))} after the hold; the store settled{" "}
             {ms(settledEvent - p.tillshare_log.brand_paid_at)} after that.
           </p>
@@ -202,7 +202,7 @@ export default function SaleProof() {
           ] as const
         ).map(([l, v]) => (
           <div key={l} className="rounded-[16px] border border-line p-4">
-            <p className="text-[13px] text-muted">{l}</p>
+            <p className="text-[13px] text-ink-2">{l}</p>
             <p className="mt-2 break-all font-mono text-[11px] leading-relaxed">{v}</p>
           </div>
         ))}

@@ -62,7 +62,7 @@ export default function Research() {
             <div key={f.k} className="grid gap-3 py-6 md:grid-cols-[1fr_1.3fr_1.2fr] md:gap-10">
               <h2 className="display text-[22px] text-forest">{f.k}</h2>
               <p className="text-[15px] leading-relaxed text-ink">
-                {f.q} <span className="text-[12px] text-muted">{f.s}</span>
+                {f.q} <span className="text-[12px] text-ink-2">{f.s}</span>
               </p>
               <p className="text-[14px] leading-relaxed text-ink-2">
                 <span className="mr-2 inline-block rounded-full bg-citron-2 px-2 py-0.5 text-[11px] text-forest">Tillshare</span>
@@ -129,7 +129,7 @@ export default function Research() {
           <ul className="mt-4 divide-y divide-line border-y border-line text-[14px]">
             {SOURCES.map((s) => (
               <li key={s.id} className="grid gap-1 py-3 md:grid-cols-[40px_1fr_1.4fr] md:gap-6">
-                <span className="font-mono text-[12px] text-muted">{s.id}</span>
+                <span className="font-mono text-[12px] text-ink-2">{s.id}</span>
                 <a href={s.href} target="_blank" rel="noreferrer" className="text-forest underline underline-offset-4">
                   {s.name}
                 </a>

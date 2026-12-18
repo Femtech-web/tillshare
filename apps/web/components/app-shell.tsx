@@ -99,7 +99,7 @@ export function AppShell({
             <span className={`h-1.5 w-1.5 rounded-full ${net === null ? "bg-ivory/30" : net ? "bg-citron" : "bg-brick"}`} />
             CKB testnet · Fiber v0.10.1
           </p>
-          <p className="mt-1">Testnet pilot: no real money moves.</p>
+          <p className="mt-1">Test CKB only. No real money.</p>
         </div>
       </aside>
       </div>
@@ -114,7 +114,10 @@ export function AppShell({
       </div>
       {open && <div className="on-dark bg-forest px-4 pb-6 text-ivory lg:hidden">{nav}</div>}
 
-      <main className="min-w-0 px-5 pb-24 pt-8 md:px-10 md:pt-10">
+      <main className="min-w-0 px-5 pb-24 pt-6 md:px-10 md:pt-8">
+        <p className="mb-6 rounded-lg bg-amber-2 px-4 py-2 text-[13px] text-amber">
+          <span className="font-medium">Testnet demo.</span> All amounts are test CKB on CKB testnet. No real money moves, and the demo businesses are fictional.
+        </p>
         <header className="flex flex-wrap items-end justify-between gap-5 border-b border-line pb-7">
           <div>
             <p className="eyebrow text-moss">{kicker}</p>
@@ -140,17 +143,20 @@ export function Panel({ id, title, aside, children, className = "" }: { id?: str
   );
 }
 
-export function Balance({ label, value, note, tone = "light" }: { label: string; value: React.ReactNode; note?: React.ReactNode; tone?: "light" | "dark" | "citron" }) {
+// `kind` says what sort of figure this is (a running total, a balance now, capacity), so similar-looking numbers aren't confused.
+export function Balance({ label, kind, value, note, tone = "light" }: { label: string; kind?: string; value: React.ReactNode; note?: React.ReactNode; tone?: "light" | "dark" | "citron" }) {
   const cls = tone === "dark" ? "bg-forest text-ivory" : tone === "citron" ? "bg-citron text-forest" : "bg-card text-forest ring-1 ring-line";
+  const soft = tone === "dark" ? "text-ivory/70" : "text-ink-2";
   return (
     <div className={`rounded-[16px] p-5 ${cls}`}>
-      <p className={`text-[12px] ${tone === "dark" ? "text-ivory/65" : "text-ink-2"}`}>{label}</p>
-      <p className="display num mt-2 text-[30px] md:text-[34px]">{value}</p>
-      {note && <p className={`mt-1.5 text-[12px] leading-snug ${tone === "dark" ? "text-ivory/60" : "text-muted"}`}>{note}</p>}
+      {kind && <p className={`font-mono text-[10px] uppercase tracking-[0.12em] ${soft}`}>{kind}</p>}
+      <p className={`mt-1 text-[14px] ${tone === "dark" ? "text-ivory" : "text-ink"}`}>{label}</p>
+      <p className="display num mt-2 text-[26px] leading-none md:text-[30px]">{value}</p>
+      {note && <p className={`mt-2 text-[12px] leading-snug ${soft}`}>{note}</p>}
     </div>
   );
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-xl border border-dashed border-line px-5 py-8 text-center text-[14px] text-muted">{children}</div>;
+  return <div className="rounded-xl border border-dashed border-line px-5 py-8 text-center text-[14px] text-ink-2">{children}</div>;
 }

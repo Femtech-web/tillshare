@@ -45,7 +45,7 @@ export function SiteNav({ dark = false }: { dark?: boolean }) {
           ))}
         </nav>
         <div className="flex items-center gap-3">
-          <span className={`hidden items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] md:flex ${dark ? "text-ivory/70" : "text-muted"}`}>
+          <span className={`hidden items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] md:flex ${dark ? "text-ivory/70" : "text-ink-2"}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${net === null ? "bg-line" : net.ok ? "bg-citron animate-pulse-dot" : "bg-brick"}`} />
             {net === null ? "checking" : net.ok ? `${net.network} live` : "offline"}
           </span>
@@ -53,7 +53,7 @@ export function SiteNav({ dark = false }: { dark?: boolean }) {
             Open the app
           </Link>
           <Link href="/pilot" className="rounded-full bg-citron px-4 py-2 text-[13px] font-medium text-forest transition hover:brightness-95">
-            Set up your brand
+            Set up a test brand
           </Link>
           <button className="ml-1 lg:hidden" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             <span className={`block h-px w-6 ${dark ? "bg-ivory" : "bg-forest"}`} />

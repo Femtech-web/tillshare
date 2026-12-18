@@ -74,11 +74,11 @@ export default function Shop() {
                       <h3 className="text-[18px] text-ink">{p.title}</h3>
                       <p className="text-[14px] text-ink-2">{p.detail}</p>
                       <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-citron-2 px-3 py-1 text-[12px] text-forest">
-                        {ckb(p.brandShare, 0)} to {b.name} first · {p.available} in stock
+                        {ckb(p.brandShare)} to {b.name} first · {p.available} in stock
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="display num text-[28px] leading-none text-forest">{ckb(p.retailPrice, 0)}</p>
+                      <p className="display num text-[28px] leading-none text-forest">{ckb(p.retailPrice)}</p>
                       <button
                         onClick={() => buy(p.sku)}
                         disabled={!!busy || b.offline || p.available < 1}

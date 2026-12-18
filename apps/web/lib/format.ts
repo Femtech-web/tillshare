@@ -1,8 +1,11 @@
+// Amounts always show two decimals and fees three, so figures line up and nothing is hidden by rounding.
 export function ckb(shannons: string | number | bigint | null | undefined, digits = 2) {
   if (shannons === null || shannons === undefined) return "—";
   const n = Number(BigInt(shannons)) / 1e8;
-  return `${n.toLocaleString("en-US", { maximumFractionDigits: digits })} CKB`;
+  return `${n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })} CKB`;
 }
+
+export const ckbFee = (shannons: string | number | bigint | null | undefined) => ckb(shannons, 3);
 
 export function ckbNumber(shannons: string | number | bigint | null | undefined) {
   if (shannons === null || shannons === undefined) return 0;

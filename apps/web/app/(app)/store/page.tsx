@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, downloadCsv, saveCheckoutToken, workspaceSession, type PublicSale } from "@/lib/api";
-import { ago, ckb, ms } from "@/lib/format";
+import { ago, ckb, ckbFee, ms } from "@/lib/format";
 import { AppShell, Balance, Empty, Panel } from "@/components/app-shell";
-import { StatePill } from "@/components/ui";
+import { Button, ErrorState, Notice, Skeleton, StatePill } from "@/components/ui";
+import { SalesTable } from "@/components/sales-table";
 
 interface Vendor {
   id: string;
@@ -31,23 +32,24 @@ interface Overview {
   private_pilot_brands: number;
   open: (PublicSale & { age_ms: number })[];
   vendors: Vendor[];
-  recent: PublicSale[];
 }
 
 const NEXT: Record<string, string> = {
   awaiting_payment: "Checkout open. No customer money has moved; it expires by itself after 15 minutes.",
-  held: "Customer payment held. The engine pays the brand next, or releases the payment if that is unsafe.",
+  held: "Customer payment held. The brand is paid next, or the payment is released if that's unsafe.",
   paying_brand: "Paying the brand. If the node can't confirm the outcome yet, the sale waits rather than guessing.",
-  brand_paid: "Brand paid. Only settlement can follow; the node refuses cancellation.",
-  refunding: "The brand couldn't be paid. Releasing the customer's payment; marked refunded once it has left your channel.",
+  brand_paid: "Brand paid. Only collection can follow; the node refuses cancellation.",
+  refunding: "The brand couldn't be paid. Releasing the customer's payment; marked refunded once your node confirms it.",
 };
 
 export default function Store() {
   const [o, setO] = useState<Overview | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
   const [created, setCreated] = useState<{ sale: PublicSale; link: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [invite, setInvite] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api<Overview>("/api/retailer/overview")
@@ -60,46 +62,69 @@ export default function Store() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 5000);
+    const t = setInterval(load, 8000);
     return () => clearInterval(t);
   }, [load]);
 
+  // Follow the checkout the operator just created until it finishes.
+  useEffect(() => {
+    if (!created || created.sale.terminal) return;
+    const t = setInterval(
+      () =>
+        api<PublicSale>(`/api/checkouts/${created.sale.id}`)
+          .then((sale) => setCreated((c) => (c && c.sale.id === sale.id ? { ...c, sale } : c)))
+          .catch(() => undefined),
+      2000,
+    );
+    return () => clearInterval(t);
+  }, [created]);
+
+  const copy = (text: string, what: string) => {
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1500);
+    });
+  };
+
   async function sell(sku: string) {
     setBusy(sku);
-    setErr(null);
+    setActionErr(null);
     try {
       const session = await workspaceSession("retailer");
       const sale = await api<PublicSale>("/api/checkouts", { method: "POST", session, body: JSON.stringify({ sku, qty: 1 }) });
       if (sale.access_token) saveCheckoutToken(sale.id, sale.access_token);
       setCreated({ sale, link: `${window.location.origin}/checkout/${sale.id}#t=${sale.access_token ?? ""}` });
+      document.getElementById("sell")?.scrollIntoView({ behavior: "smooth", block: "start" });
       load();
     } catch (e) {
-      setErr((e as Error).message);
+      setActionErr((e as Error).message);
     } finally {
       setBusy(null);
     }
   }
 
   async function makeInvite() {
-    setErr(null);
+    setActionErr(null);
     try {
       const session = await workspaceSession("retailer");
       const r = await api<{ path: string }>("/api/retailer/invites", { method: "POST", session, body: JSON.stringify({ note: "Consign with Common Room" }) });
       setInvite(`${window.location.origin}${r.path}`);
     } catch (e) {
-      setErr((e as Error).message);
+      setActionErr((e as Error).message);
     }
   }
 
   async function recheck(id: string) {
     const session = await workspaceSession("retailer");
-    await api(`/api/retailer/sales/${id}/reconcile`, { method: "POST", session }).catch((e) => setErr(e.message));
+    await api(`/api/retailer/sales/${id}/reconcile`, { method: "POST", session }).catch((e) => setActionErr(e.message));
     load();
   }
 
-  const freeOut = o ? BigInt(o.capacity.outbound) - BigInt(o.capacity.reserved.outbound) : 0n;
   const csv = (brand?: string) =>
-    downloadCsv(`/api/retailer/statement.csv${brand ? `?brand=${brand}` : ""}`, `common-room-${brand ?? "all-brands"}-statement.csv`).catch((e) => setErr(e.message));
+    downloadCsv(`/api/retailer/statement.csv${brand ? `?brand=${brand}` : ""}`, `common-room-${brand ?? "all-brands"}-statement.csv`).catch((e) => setActionErr(e.message));
+
+  const freeOut = o ? BigInt(o.capacity.outbound) - BigInt(o.capacity.reserved.outbound) : 0n;
+  const cs = created?.sale;
 
   return (
     <AppShell
@@ -108,97 +133,145 @@ export default function Store() {
       sections={[
         { id: "overview", label: "Overview" },
         { id: "sell", label: "Sell" },
-        { id: "vendors", label: "Vendors and statements" },
         { id: "attention", label: "Needs attention" },
-        { id: "activity", label: "Activity" },
+        { id: "vendors", label: "Brands and statements" },
+        { id: "activity", label: "Sales history" },
       ]}
       actions={
         <>
-          <button onClick={() => csv()} className="rounded-full px-4 py-2 text-[13px] text-forest ring-1 ring-line hover:ring-forest">
+          <Button variant="secondary" size="sm" onClick={() => csv()}>
             Export statements (CSV)
-          </button>
-          <button onClick={makeInvite} className="rounded-full bg-forest px-4 py-2 text-[13px] text-ivory hover:bg-forest-3">
+          </Button>
+          <Button size="sm" onClick={makeInvite}>
             Invite a brand
-          </button>
+          </Button>
         </>
       }
     >
-      {err && <p role="alert" className="mt-6 rounded-lg bg-brick-2 px-4 py-3 text-[14px] text-brick">{err}</p>}
-      {invite && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-citron-2 px-5 py-4 text-[14px] text-forest">
-          <span>
-            Invite link for a new brand: <span className="break-all font-mono text-[12px]">{invite}</span>
-          </span>
-          <button onClick={() => navigator.clipboard?.writeText(invite)} className="rounded-full bg-forest px-4 py-1.5 text-[12px] text-ivory">
-            Copy
-          </button>
+      {err && !o && (
+        <div className="mt-6">
+          <ErrorState message={`Couldn't reach the store's node: ${err}`} onRetry={load} />
         </div>
       )}
+      {actionErr && (
+        <Notice tone="error" className="mt-6">
+          {actionErr}
+        </Notice>
+      )}
+      {invite && (
+        <Notice tone="info" className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Send this link to a brand. It creates their testnet brand, already consigning with you:{" "}
+              <span className="break-all font-mono text-[12px]">{invite}</span>
+            </span>
+            <Button size="sm" onClick={() => copy(invite, "invite")}>
+              {copied === "invite" ? "Copied" : "Copy link"}
+            </Button>
+          </div>
+        </Notice>
+      )}
 
-      <div id="overview" className="mt-8 grid scroll-mt-20 grid-cols-2 gap-3 xl:grid-cols-4">
-        <Balance tone="dark" label="Net margin kept" value={o ? ckb(o.totals.net_margin, 2) : "—"} note={o ? `${o.totals.settled} settled sales · after ${ckb(o.totals.routing_fees, 3)} routing fees` : undefined} />
-        <Balance label="Paid to your brands" value={o ? ckb(o.totals.paid_to_brands, 0) : "—"} note="each before you collected the sale" />
-        <Balance label="Ready to pay brands" value={o ? ckb(freeOut.toString(), 0) : "—"} note={o ? `of ${ckb(o.committed, 0)} committed; reservations excluded` : undefined} />
-        <Balance label="Room to receive" value={o ? ckb(o.capacity.inbound, 0) : "—"} note="incoming capacity from the hub" />
+      <div id="overview" className="mt-8 grid scroll-mt-20 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Balance
+          tone="dark"
+          kind="Running total"
+          label="Your margin, after fees"
+          value={o ? ckb(o.totals.net_margin) : <Skeleton className="h-8 w-32 bg-ivory/10" />}
+          note={o ? `From ${o.totals.settled} completed sales, after ${ckbFee(o.totals.routing_fees)} in fees to pay brands` : undefined}
+        />
+        <Balance kind="Running total" label="Paid to brands" value={o ? ckb(o.totals.paid_to_brands) : <Skeleton className="h-8 w-32" />} note="Each paid before you collected that sale" />
+        <Balance
+          kind="Channel balance now"
+          label="Available to pay brands"
+          value={o ? ckb(freeOut.toString()) : <Skeleton className="h-8 w-32" />}
+          note={o ? `Your funds on testnet, less ${ckb(o.capacity.reserved.outbound)} reserved for open checkouts` : undefined}
+        />
+        <Balance
+          kind="Channel capacity now"
+          label="Room for customer payments"
+          value={o ? ckb(o.capacity.inbound) : <Skeleton className="h-8 w-32" />}
+          note="How much more your node can receive right now"
+        />
       </div>
-      <p className="mt-3 text-[12px] text-muted">
-        Margins and fees are reconciled from the nodes after each sale. Capacity limits how many brand payments can be in flight at once; it is not a
-        throughput figure.
-      </p>
 
       <div className="mt-8 grid gap-6 2xl:grid-cols-[1.4fr_1fr]">
-        <Panel id="sell" title="Sell consigned stock">
-          {created && (
-            <div className="mb-5 grid gap-5 rounded-[14px] bg-forest p-5 text-ivory sm:grid-cols-[auto_1fr] sm:items-center">
-              <div className="rounded-lg bg-ivory p-2">
-                <QRCodeSVG value={created.link} size={128} bgColor="#f5f0e6" fgColor="#0d2a1f" />
+        <Panel id="sell" title="Sell consigned stock" aside={<span className="text-[12px] text-ink-2">Each checkout is signed by the brand&apos;s node</span>}>
+          {cs && created && (
+            <div className="mb-6 grid gap-5 rounded-[14px] bg-forest p-5 text-ivory sm:grid-cols-[auto_1fr] sm:items-start" aria-live="polite">
+              <div className="w-fit rounded-lg bg-ivory p-2">
+                <QRCodeSVG value={created.link} size={136} bgColor="#f5f0e6" fgColor="#0d2a1f" aria-label="Checkout QR code" />
               </div>
-              <div>
-                <p className="eyebrow text-citron">Protected checkout ready</p>
-                <p className="display mt-2 text-[24px]">
-                  {created.sale.product.title} · {ckb(created.sale.retail_amount, 0)}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[13px] text-ivory/75">Order {cs.order}</p>
+                  <StatePill state={cs.state} />
+                </div>
+                <p className="display mt-2 text-[24px] leading-tight">
+                  {cs.product.title} · {ckb(cs.retail_amount)}
                 </p>
-                <p className="mt-1 text-[13px] text-ivory/70">
-                  {created.sale.brand.name} signed order {created.sale.order}. The customer scans this code; the link carries the right to pay it.
+                <p className="mt-1 text-[13px] text-ivory/75">
+                  {cs.brand.name} gets {ckb(cs.brand_amount)} first; you keep {ckb(BigInt(cs.retail_amount) - BigInt(cs.brand_amount))} after.
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Link href={`/checkout/${created.sale.id}`} className="rounded-full bg-citron px-4 py-2 text-[13px] font-medium text-forest">
-                    Open as customer
-                  </Link>
-                  <button onClick={() => navigator.clipboard?.writeText(created.link)} className="rounded-full px-4 py-2 text-[13px] ring-1 ring-ivory/30">
-                    Copy link
-                  </button>
+                <p className="mt-3 text-[13px] text-ivory">
+                  {cs.state === "awaiting_payment"
+                    ? "Next: the customer scans this code, or opens the link, and pays. This updates when they do."
+                    : cs.state === "settled"
+                      ? `Complete. ${cs.brand.name} was paid, then you collected.`
+                      : cs.terminal
+                        ? "This checkout has ended. Its receipt is in Sales history."
+                        : "Payment received. Paying the brand, then collecting."}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button href={`/checkout/${cs.id}`} variant="accent" size="sm">
+                    Open as the customer
+                  </Button>
+                  <Button variant="inverse" size="sm" onClick={() => copy(created.link, "link")}>
+                    {copied === "link" ? "Copied" : "Copy checkout link"}
+                  </Button>
+                  {cs.terminal && (
+                    <Button variant="inverse" size="sm" href={`/proof/${cs.payment_hash}`}>
+                      Proof
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>
           )}
+          {!o && !err && (
+            <div className="space-y-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-14 w-full" />
+              ))}
+            </div>
+          )}
           <ul className="divide-y divide-line">
             {(o?.vendors ?? []).flatMap((v) =>
-              v.products.map((p) => (
-                <li key={p.sku} className="flex flex-wrap items-center gap-4 py-3">
-                  <Image src={p.image} alt="" width={56} height={56} className="h-12 w-12 rounded-lg object-cover" />
-                  <div className="min-w-[180px] flex-1">
-                    <p className="text-[14px]">{p.title}</p>
-                    <p className="text-[12px] text-muted">
-                      {v.name} · {ckb(p.retailPrice, 0)} · brand {ckb(p.brandShare, 0)} · you {ckb(BigInt(p.retailPrice) - BigInt(p.brandShare), 0)} · {p.available} on
-                      consignment
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => sell(p.sku)}
-                    disabled={!!busy || v.offline || p.available < 1}
-                    className="rounded-full px-4 py-2 text-[13px] text-forest ring-1 ring-line transition hover:ring-forest disabled:opacity-40"
-                  >
-                    {busy === p.sku ? "Asking the brand…" : "Create checkout"}
-                  </button>
-                </li>
-              )),
+              v.products.map((p) => {
+                const unavailable = v.offline ? "Brand offline" : p.available < 1 ? "Out of stock" : null;
+                return (
+                  <li key={p.sku} className="flex flex-wrap items-center gap-4 py-3.5">
+                    <Image src={p.image} alt="" width={56} height={56} className="h-12 w-12 rounded-lg object-cover" />
+                    <div className="min-w-[180px] flex-1">
+                      <p className="text-[15px] text-ink">
+                        {p.title} <span className="text-ink-2">· {v.name}</span>
+                      </p>
+                      <p className="mt-0.5 text-[13px] text-ink-2">
+                        <span className="num text-ink">{ckb(p.retailPrice)}</span> · brand gets {ckb(p.brandShare)} · you keep {ckb(BigInt(p.retailPrice) - BigInt(p.brandShare))}
+                      </p>
+                      <p className="text-[12px] text-ink-2">{p.available.toLocaleString()} available</p>
+                    </div>
+                    <Button variant="secondary" size="sm" onClick={() => sell(p.sku)} disabled={!!busy || !!unavailable}>
+                      {busy === p.sku ? "Brand is signing…" : unavailable ?? "Create checkout"}
+                    </Button>
+                  </li>
+                );
+              }),
             )}
           </ul>
-          {!o && <Empty>Loading consigned stock…</Empty>}
         </Panel>
 
-        <Panel id="attention" title="Needs attention" aside={<span className="text-[12px] text-muted">{o?.open.length ?? 0} open</span>}>
+        <Panel id="attention" title="Needs attention" aside={<span className="text-[12px] text-ink-2">{o ? `${o.open.length} open` : ""}</span>}>
           {o && o.open.length === 0 ? (
             <Empty>Nothing in progress. Interrupted or unresolved sales appear here with what happens next.</Empty>
           ) : (
@@ -207,16 +280,16 @@ export default function Store() {
                 <li key={s.id} className="rounded-xl bg-ivory p-4 ring-1 ring-line">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-[14px]">
-                      {s.product.title} <span className="text-muted">· {s.order}</span>
+                      {s.product.title} <span className="text-ink-2">· {s.order}</span>
                     </p>
                     <StatePill state={s.state} />
                   </div>
-                  <p className="mt-2 text-[13px] leading-snug text-ink-2">{NEXT[s.state]}</p>
-                  <div className="mt-2 flex items-center justify-between text-[12px] text-muted">
+                  <p className="mt-2 text-[13px] leading-snug text-ink">{NEXT[s.state]}</p>
+                  <div className="mt-2 flex items-center justify-between text-[12px] text-ink-2">
                     <span>unchanged for {ms(s.age_ms)}</span>
-                    <button onClick={() => recheck(s.id)} className="text-forest underline underline-offset-4">
+                    <Button variant="link" className="text-[12px]" onClick={() => recheck(s.id)}>
                       Re-check with the node
-                    </button>
+                    </Button>
                   </div>
                 </li>
               ))}
@@ -227,88 +300,80 @@ export default function Store() {
 
       <Panel
         id="vendors"
-        title="Vendors and statements"
+        title="Brands and statements"
         className="mt-6"
-        aside={o && o.private_pilot_brands > 0 ? <span className="text-[12px] text-muted">+ {o.private_pilot_brands} private pilot brands</span> : null}
+        aside={o && o.private_pilot_brands > 0 ? <span className="text-[12px] text-ink-2">+ {o.private_pilot_brands} private pilot brands</span> : null}
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-[14px]">
-            <thead className="text-[12px] text-muted">
-              <tr className="border-b border-line">
-                <th className="pb-2 font-normal">Brand</th>
-                <th className="pb-2 font-normal">Consigning since</th>
-                <th className="pb-2 text-right font-normal">Items sold</th>
-                <th className="pb-2 text-right font-normal">Sales</th>
-                <th className="pb-2 text-right font-normal">Paid to brand</th>
-                <th className="pb-2 text-right font-normal">Your net margin</th>
-                <th className="pb-2 text-right font-normal">Statement</th>
+        <table className="hidden w-full text-left text-[14px] md:table">
+          <thead className="text-[12px] text-ink-2">
+            <tr className="border-b border-line">
+              <th className="pb-2 font-normal">Brand</th>
+              <th className="pb-2 text-right font-normal">Items sold</th>
+              <th className="pb-2 text-right font-normal">Sales</th>
+              <th className="pb-2 text-right font-normal">Paid to brand</th>
+              <th className="pb-2 text-right font-normal">Your margin, after fees</th>
+              <th className="pb-2 text-right font-normal">Statement</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {(o?.vendors ?? []).map((v) => (
+              <tr key={v.id}>
+                <td className="py-3">
+                  <Link href={`/brands/${v.id}`} className="text-forest hover:underline">
+                    {v.name}
+                  </Link>
+                  <span className="ml-2 text-[12px] text-ink-2">
+                    {v.kind === "pilot" ? (v.via === "invite" ? "pilot, invited" : "pilot") : "demo"}
+                    {v.last_sale ? ` · last sale ${ago(v.last_sale)}` : ""}
+                  </span>
+                  {v.offline && <span className="ml-2 text-[12px] text-brick">offline</span>}
+                </td>
+                <td className="num py-3 text-right">{v.sold}</td>
+                <td className="num py-3 text-right">{ckb(v.sales_volume)}</td>
+                <td className="num py-3 text-right">{ckb(v.paid_to_brand)}</td>
+                <td className="num py-3 text-right">{ckb(v.net_margin)}</td>
+                <td className="py-3 text-right">
+                  <Button variant="link" className="text-[13px]" onClick={() => csv(v.id)}>
+                    CSV<span className="sr-only"> statement for {v.name}</span>
+                  </Button>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {(o?.vendors ?? []).map((v) => (
-                <tr key={v.id}>
-                  <td className="py-3">
-                    <Link href={`/brands/${v.id}`} className="text-forest hover:underline">
-                      {v.name}
-                    </Link>
-                    <span className="ml-2 text-[11px] text-muted">{v.kind === "pilot" ? (v.via === "invite" ? "pilot · invited" : "pilot") : "demo"}</span>
-                    {v.offline && <span className="ml-2 text-[11px] text-brick">offline</span>}
-                  </td>
-                  <td className="py-3 text-ink-2">{ago(v.since)}</td>
-                  <td className="num py-3 text-right">{v.sold}</td>
-                  <td className="num py-3 text-right">{ckb(v.sales_volume, 0)}</td>
-                  <td className="num py-3 text-right text-moss">{ckb(v.paid_to_brand, 0)}</td>
-                  <td className="num py-3 text-right">{ckb(v.net_margin, 2)}</td>
-                  <td className="py-3 text-right">
-                    <button onClick={() => csv(v.id)} className="text-[12px] text-forest underline underline-offset-4">
-                      CSV
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
+        <ul className="divide-y divide-line md:hidden">
+          {(o?.vendors ?? []).map((v) => (
+            <li key={v.id} className="py-3">
+              <div className="flex items-center justify-between gap-3">
+                <Link href={`/brands/${v.id}`} className="text-[15px] text-forest">
+                  {v.name}
+                </Link>
+                <Button variant="link" className="text-[13px]" onClick={() => csv(v.id)}>
+                  CSV<span className="sr-only"> statement for {v.name}</span>
+                </Button>
+              </div>
+              <dl className="mt-1 grid grid-cols-3 gap-2 text-[12px] text-ink-2">
+                <div>
+                  <dt>Sold</dt>
+                  <dd className="num text-[14px] text-ink">{v.sold}</dd>
+                </div>
+                <div>
+                  <dt>Paid to brand</dt>
+                  <dd className="num text-[14px] text-ink">{ckb(v.paid_to_brand)}</dd>
+                </div>
+                <div>
+                  <dt>Your margin</dt>
+                  <dd className="num text-[14px] text-ink">{ckb(v.net_margin)}</dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-[12px] text-ink-2">Figures are read back from the nodes after each sale completes. Statements list every completed sale with its fees.</p>
       </Panel>
 
-      <Panel id="activity" title="Activity" className="mt-6">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-[14px]">
-            <thead className="text-[12px] text-muted">
-              <tr className="border-b border-line">
-                <th className="pb-2 font-normal">Order</th>
-                <th className="pb-2 font-normal">Item</th>
-                <th className="pb-2 text-right font-normal">Sale</th>
-                <th className="pb-2 pl-6 font-normal">Status</th>
-                <th className="pb-2 text-right font-normal">When</th>
-                <th className="pb-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {(o?.recent ?? []).map((s) => (
-                <tr key={s.id}>
-                  <td className="py-3 font-mono text-[12px] text-ink-2">{s.order}</td>
-                  <td className="py-3">
-                    {s.product.title} <span className="text-muted">· {s.brand.name}</span>
-                  </td>
-                  <td className="num py-3 text-right">{ckb(s.retail_amount, 0)}</td>
-                  <td className="py-3 pl-6">
-                    <StatePill state={s.state} />
-                  </td>
-                  <td className="py-3 text-right text-ink-2">{ago(s.created_at)}</td>
-                  <td className="py-3 text-right">
-                    {["settled", "refunded", "missed"].includes(s.state) && (
-                      <Link href={`/proof/${s.payment_hash}`} className="text-[12px] text-forest underline underline-offset-4">
-                        Proof
-                      </Link>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {o && o.recent.length === 0 && <Empty>No sales yet. Create a checkout above to make the first one.</Empty>}
-        </div>
+      <Panel id="activity" title="Sales history" className="mt-6">
+        <SalesTable endpoint="/api/retailer/sales" perspective="store" />
       </Panel>
     </AppShell>
   );

@@ -7,8 +7,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, checkoutToken, saveCheckoutToken, type Check, type PublicSale } from "@/lib/api";
-import { ckb, ms, short } from "@/lib/format";
-import { CheckRow, Hash, StatePill } from "@/components/ui";
+import { ckb, ckbFee, ms, short } from "@/lib/format";
+import { CheckRow, Hash, Notice, StatePill } from "@/components/ui";
 import { SiteNav } from "@/components/site-nav";
 
 interface Review {
@@ -86,7 +86,7 @@ export default function Checkout() {
     return (
       <>
         <SiteNav />
-        <div className="mx-auto max-w-[1180px] px-5 pt-20 text-muted md:px-8">{err ?? "Opening checkout…"}</div>
+        <div className="mx-auto max-w-[1180px] px-5 pt-20 text-ink-2 md:px-8">{err ?? "Opening checkout…"}</div>
       </>
     );
 
@@ -109,15 +109,15 @@ export default function Checkout() {
             <div className="absolute bottom-4 left-4 right-4 space-y-2 sm:right-auto sm:w-[300px]">
               <div className="tag flex items-center justify-between gap-4 bg-citron py-2.5 pl-9 pr-4 text-forest" style={{ ["--tag-hole" as string]: "#ebe4d5" }}>
                 <span className="text-[13px]">{sale.brand.name} · paid first</span>
-                <span className="num text-[15px] font-medium">{ckb(sale.brand_amount, 2)}</span>
+                <span className="num text-[15px] font-medium">{ckb(sale.brand_amount)}</span>
               </div>
               <div className="tag flex items-center justify-between gap-4 bg-forest py-2.5 pl-9 pr-4 text-ivory" style={{ ["--tag-hole" as string]: "#ebe4d5" }}>
                 <span className="text-[13px]">{sale.store.name} · after</span>
-                <span className="num text-[15px]">{ckb(storeCut, 2)}</span>
+                <span className="num text-[15px]">{ckb(storeCut)}</span>
               </div>
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-2">
             <span>Order {sale.order}</span>
             <span>
               Sold by {sale.store.name} for {sale.brand.name}
@@ -132,10 +132,10 @@ export default function Checkout() {
           <div className="mt-7 flex items-end justify-between gap-4 border-y border-line py-5">
             <div>
               <p className="text-[13px] text-ink-2">You pay</p>
-              <p className="display num text-[44px] leading-none text-forest">{ckb(sale.retail_amount, 2)}</p>
+              <p className="display num text-[44px] leading-none text-forest">{ckb(sale.retail_amount)}</p>
             </div>
             <p className="max-w-[220px] text-right text-[13px] leading-snug text-ink-2">
-              {sale.brand.name} is paid its {ckb(sale.brand_amount, 2)} before {sale.store.name} can collect its {ckb(storeCut, 2)}.
+              {sale.brand.name} is paid its {ckb(sale.brand_amount)} before {sale.store.name} can collect its {ckb(storeCut)}.
             </p>
           </div>
 
@@ -184,15 +184,27 @@ export default function Checkout() {
               )}
               <button
                 onClick={pay}
-                disabled={!review?.payable || sale.state !== "awaiting_payment"}
+                disabled={!review?.payable || sale.state !== "awaiting_payment" || !token}
                 className="mt-6 w-full rounded-full bg-forest py-4 text-[16px] font-medium text-ivory transition hover:bg-forest-3 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Pay {ckb(sale.retail_amount, 2)} with the testnet wallet
+                Pay {ckb(sale.retail_amount)} with the test wallet
               </button>
-              <p className="mt-3 text-center text-[12px] text-ink-2">
-                {token ? "Paid from Tillshare's demo wallet on CKB testnet. Nothing of real value moves." : "This link doesn't carry the right to pay with the demo wallet; ask the store for its QR code, or use your own wallet below."}
-              </p>
-              <p className="mt-1 text-center text-[12px] text-muted">Expires {new Date(sale.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if unpaid.</p>
+              {token ? (
+                <p className="mt-3 text-center text-[13px] text-ink-2">Paid from Tillshare&apos;s demo wallet on CKB testnet, with test CKB.</p>
+              ) : (
+                <Notice tone="warn" className="mt-3">
+                  This link doesn&apos;t include permission to pay with the demo wallet. Scan the shop&apos;s QR code or use its checkout link, or pay from your own Fiber wallet
+                  below.
+                </Notice>
+              )}
+              <div className="mt-5 rounded-[14px] bg-ivory-2 p-4 text-[13px] leading-relaxed text-ink-2">
+                <p className="font-medium text-ink">What happens when you pay</p>
+                <p className="mt-1">
+                  Your payment is held at {sale.store.name}. {sale.brand.name} is paid its share, and only then can the shop collect. If {sale.brand.name} can&apos;t be
+                  paid, your payment is released automatically. This checkout expires at{" "}
+                  {new Date(sale.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if unpaid.
+                </p>
+              </div>
 
               {sale.artifacts && (
                 <details onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && openKit()} className="mt-6 rounded-[14px] p-5 ring-1 ring-line">
@@ -269,24 +281,26 @@ export default function Checkout() {
                     </div>
                     <dl className="mt-4 grid grid-cols-[1fr_auto] gap-y-2 text-[14px]">
                       <dt className="text-ivory/70">Item price</dt>
-                      <dd className="num text-right">{ckb(sale.ledger?.invoice_amount ?? sale.retail_amount, 2)}</dd>
+                      <dd className="num text-right">{ckb(sale.ledger?.invoice_amount ?? sale.retail_amount)}</dd>
                       {sale.ledger?.customer_fee != null && (
                         <>
                           <dt className="text-ivory/70">Network fee you paid</dt>
-                          <dd className="num text-right">{ckb(sale.ledger.customer_fee, 4)}</dd>
+                          <dd className="num text-right">{ckbFee(sale.ledger.customer_fee)}</dd>
                         </>
                       )}
                       <dt className="text-citron">Received by {sale.brand.name}</dt>
-                      <dd className="num text-right text-citron">{ckb(sale.ledger?.brand_receipt ?? sale.brand_amount, 2)}</dd>
+                      <dd className="num text-right text-citron">{ckb(sale.ledger?.brand_receipt ?? sale.brand_amount)}</dd>
                       <dt className="text-ivory/70">{sale.store.name}&apos;s margin</dt>
-                      <dd className="num text-right">{ckb(sale.ledger?.gross_margin ?? storeCut, 2)}</dd>
+                      <dd className="num text-right">{ckb(sale.ledger?.gross_margin ?? storeCut)}</dd>
                       {sale.ledger && (
                         <>
                           <dt className="text-ivory/70">…less its fee to pay the brand</dt>
-                          <dd className="num text-right">{ckb(sale.ledger.store_fee, 4)}</dd>
+                          <dd className="num text-right">{ckbFee(sale.ledger.store_fee)}</dd>
                         </>
                       )}
-                      <dt className="text-ivory/70">Payment hash</dt>
+                      <dt className="text-ivory/70">Order</dt>
+                      <dd className="text-right font-mono text-[12px]">{sale.order}</dd>
+                      <dt className="text-ivory/70">Receipt reference</dt>
                       <dd className="text-right font-mono text-[12px]">{short(sale.payment_hash)}</dd>
                     </dl>
                     <Link href={`/proof/${sale.payment_hash}`} className="mt-6 inline-block rounded-full bg-citron px-5 py-2.5 text-[14px] font-medium text-forest">

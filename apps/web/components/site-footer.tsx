@@ -14,7 +14,7 @@ export function SiteFooter() {
         </div>
         <div className="space-y-2.5 text-[14px]">
           <p className="eyebrow mb-4 text-citron">Product</p>
-          <Link className="block text-ivory/75 hover:text-ivory" href="/pilot">Set up your brand</Link>
+          <Link className="block text-ivory/75 hover:text-ivory" href="/pilot">Set up a test brand</Link>
           <Link className="block text-ivory/75 hover:text-ivory" href="/store">Store workspace</Link>
           <Link className="block text-ivory/75 hover:text-ivory" href="/brands/brand-a">Brand workspace</Link>
           <Link className="block text-ivory/75 hover:text-ivory" href="/shop">Live purchase</Link>

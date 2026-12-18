@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { api, pilotBrands, saveCheckoutToken, savePilotBrand, workspaceSession, type PilotBrand, type PublicSale } from "@/lib/api";
 import { ckb } from "@/lib/format";
 import { SiteNav } from "@/components/site-nav";
+import { Button, Notice, StatePill } from "@/components/ui";
 
 const IMAGES = [
   { src: "/products/cup.jpg", label: "Ceramic" },
@@ -73,6 +74,18 @@ function Pilot() {
       .catch(() => {});
   }, [invite]);
 
+  useEffect(() => {
+    if (step !== 3 || !sale || sale.terminal) return;
+    const t = setInterval(
+      () =>
+        api<PublicSale>(`/api/checkouts/${sale.id}`)
+          .then((s) => setSale((cur) => (cur && cur.id === s.id ? { ...s, access_token: cur.access_token } : cur)))
+          .catch(() => undefined),
+      2000,
+    );
+    return () => clearInterval(t);
+  }, [step, sale]);
+
   async function run(f: () => Promise<void>) {
     setBusy(true);
     setErr(null);
@@ -136,7 +149,7 @@ function Pilot() {
           </p>
           <ol className="mt-8 space-y-1" aria-label="Setup progress">
             {STEPS.map((s, i) => (
-              <li key={s} aria-current={i === step ? "step" : undefined} className={`flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] ${i === step ? "bg-forest text-ivory" : i < step ? "text-forest" : "text-muted"}`}>
+              <li key={s} aria-current={i === step ? "step" : undefined} className={`flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] ${i === step ? "bg-forest text-ivory" : i < step ? "text-forest" : "text-ink-2"}`}>
                 <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] ${i < step ? "bg-citron text-forest" : i === step ? "bg-ivory/15" : "ring-1 ring-line"}`}>
                   {i < step ? "✓" : i + 1}
                 </span>
@@ -144,14 +157,18 @@ function Pilot() {
               </li>
             ))}
           </ol>
-          <p className="mt-8 border-t border-line pt-5 text-[12px] leading-relaxed text-muted">
+          <p className="mt-8 border-t border-line pt-5 text-[12px] leading-relaxed text-ink-2">
             Pilot brands are real, persistent records on CKB testnet. Your workspace is private to this browser for 30 days. Pilot brands share Tillshare's pilot Fiber node,
             and your balance is a sub-ledger on it; a production brand runs its own node. Sign-in is a browser token, not production authentication.
           </p>
         </aside>
 
         <div className="min-w-0">
-          {err && <p role="alert" className="mb-6 rounded-lg bg-brick-2 px-4 py-3 text-[14px] text-brick">{err}</p>}
+          {err && (
+            <Notice tone="error" className="mb-6">
+              {err}
+            </Notice>
+          )}
 
           {step === 0 && (
             <Card title="Tell stores who you are" note={inviteNote}>
@@ -226,7 +243,7 @@ function Pilot() {
                 <div className="flex-1">
                   <p className="text-[15px] text-forest">{product.title}</p>
                   <p className="text-[13px] text-ink-2">
-                    {ckb(product.retailPrice, 2)} on the shelf · {ckb(product.brandShare, 2)} to {brand.name} · {product.available} units
+                    {ckb(product.retailPrice)} on the shelf · {ckb(product.brandShare)} to {brand.name} · {product.available} units
                   </p>
                 </div>
               </div>
@@ -243,16 +260,35 @@ function Pilot() {
           {step === 3 && sale && (
             <Card title="A customer is at the till">
               <p className="text-[14px] leading-relaxed text-ink-2">
-                Common Room opened a protected checkout for {sale.product.title} at {ckb(sale.retail_amount, 2)}, order {sale.order}. Pay it as the customer with the testnet wallet,
-                then come back here.
+                Common Room opened a protected checkout for {sale.product.title} at {ckb(sale.retail_amount)}, order {sale.order}. Open it as the customer and pay with the
+                test wallet. This page follows the sale.
               </p>
+              <div className="mt-5 flex flex-wrap items-center gap-3" aria-live="polite">
+                <span className="text-[13px] text-ink-2">Status</span>
+                <StatePill state={sale.state} />
+              </div>
+              {sale.state === "settled" && (
+                <Notice tone="success" className="mt-4">
+                  Paid. {brand?.name} received {ckb(sale.brand_amount)} first; Common Room then collected its {ckb(BigInt(sale.retail_amount) - BigInt(sale.brand_amount))}.
+                </Notice>
+              )}
+              {sale.terminal && sale.state !== "settled" && (
+                <Notice tone="warn" className="mt-4">
+                  This checkout ended without completing ({sale.state.replace("_", " ")}). Nothing was collected. Ring it up again to try another sale.
+                </Notice>
+              )}
               <div className="mt-5 flex flex-wrap gap-3">
-                <Link href={`/checkout/${sale.id}#t=${sale.access_token ?? ""}`} target="_blank" className="rounded-full bg-forest px-5 py-3 text-[14px] text-ivory hover:bg-forest-3">
-                  Open the customer checkout ↗
-                </Link>
-                <button onClick={() => setStep(4)} className="rounded-full px-5 py-3 text-[14px] text-forest ring-1 ring-line hover:ring-forest">
-                  I've paid it
-                </button>
+                {sale.state === "settled" ? (
+                  <Button onClick={() => setStep(4)}>See it in both workspaces</Button>
+                ) : sale.terminal ? (
+                  <Button onClick={openCheckout} disabled={busy}>
+                    Ring it up again
+                  </Button>
+                ) : (
+                  <Button href={`/checkout/${sale.id}#t=${sale.access_token ?? ""}`} external>
+                    Open the customer checkout ↗
+                  </Button>
+                )}
               </div>
             </Card>
           )}

@@ -4,42 +4,132 @@
 
 # Tillshare
 
-**Consignment checkout on Fiber Network.** A brand's products sell in someone else's store, and the brand's agreed share is paid first.
-
-### Your products may sit in someone else's store. Your money shouldn't have to.
-**The store can collect a sale only with a secret the brand's node releases after it has been paid.**
-
-[Live app](https://tillshare-two.vercel.app) · [Set up a test brand](https://tillshare-two.vercel.app/pilot) · [Make a live purchase](https://tillshare-two.vercel.app/shop) · [Proof](https://tillshare-two.vercel.app/proof) · [Check it without trusting us](https://tillshare-two.vercel.app/proof#independent) · [Research](https://tillshare-two.vercel.app/research)
-
 ![Tests](https://img.shields.io/badge/tests-32%20passing-d6f35b)
 ![Independent check](https://img.shields.io/badge/independent%20check-31%2F31%20from%20public%20CKB%20data-d6f35b)
 ![Fiber](https://img.shields.io/badge/fnn-v0.10.1%20unmodified-0d2a1f)
-![Network](https://img.shields.io/badge/network-CKB%20testnet-0d2a1f)
+![Live](https://img.shields.io/badge/live-CKB%20testnet-0d2a1f)
 
 **Nervos "Show Me the Use Case" Fiber Network Product Hackathon**
 
 </div>
 
-Fiber is meant for real commerce: instant, low-cost payments between businesses that already trade with each other. Its hold invoices let a payment wait for a condition before it completes. **Tillshare uses that to fix a problem consignment has always had: the store collects the money, and the maker waits to be paid.**
+**When a brand's product sells in someone else's store, Tillshare pays the brand its agreed share first. The store can't collect the sale until the brand has been paid, and anyone can check that it happened.**
 
-In consignment, a maker leaves stock with a shop that sells it on their behalf. The shop collects every sale and pays the maker later, usually once a month, often on a 60/40 split. Until then, the maker is owed money by every shop that carries them, and it goes wrong in public:
-- **Made Cleveland.** Vendors could see their items selling but weren't paid for months. They were owed $500 to $1,296.97 each and filed seven small-claims cases ([News 5 Cleveland](https://www.news5cleveland.com/news/local-news/former-cleveland-heights-consignment-shop-vendors-say-owner-hasnt-paid-them-in-months)).
-- **Neighborhood Goods.** When this multi-brand store closed in January 2024, brands said they were owed thousands, one more than $10,000 ([Modern Retail](https://www.modernretail.co/operations/as-neighborhood-goods-shuts-down-brands-await-final-payments/)).
+Consignment runs on trust in the till. A maker leaves stock in a shop; the shop collects every sale and pays the maker later, usually once a month. Until then, the maker is owed money by every shop that carries them. Tillshare puts the maker's share inside the sale itself, using Fiber's hold invoices.
 
-Consignment software tracks what is owed. Card platforms such as Stripe Connect split payments, but the platform still collects first and pays out later. ([Research and sources](docs/research/customer-discovery.md).)
+> **What it means for your money.** A shop sells your 12 CKB candle, and your share is 9 CKB. The 9 CKB arrives in your own payment channel in about a third of a second, before the shop can touch the remaining 3. If you can't be paid, the shop can't collect either, and the customer's money goes back. There is no balance owed, no payout date, nothing to chase.
 
-**Tillshare removes the owing. The brand is paid inside the sale, before the store can collect, and both sides can prove it.**
+**Live:** [the app](https://tillshare-two.vercel.app) · [set up a test brand](https://tillshare-two.vercel.app/pilot) · [make a purchase](https://tillshare-two.vercel.app/shop) · [proof](https://tillshare-two.vercel.app/proof) · [check every number](docs/verify.md) · [research](https://tillshare-two.vercel.app/research)
 
-1. **The brand authorizes the sale.** Its own Fiber node signs an invoice for its share. The price, quantity, store and order are in the signed text, and signing reserves the item.
+### What only Tillshare does
+
+- **The store cannot collect first.** Its invoice is locked to the brand's own payment. The secret that unlocks it exists only on the brand's node, and that node releases it only after it has been paid in full. This is enforced by Fiber, not by a promise.
+- **The brand signs every sale.** Price, quantity, store, order and the brand's share are in a payment request the brand's node signs. The customer's wallet refuses anything that doesn't match. Five kinds of tampering are refused on testnet.
+- **Nothing is marked refunded on a guess.** A sale is called refunded only once the store's node confirms the customer's money has left its channel. An unclear answer from a node leaves the sale waiting, not refunded.
+- **The money keeps working.** A brand can pay its own supplier from a sale's proceeds over Fiber, and restock the shop in the same step.
+- **Anyone can re-check it.** A script with no keys re-reads a complete batch from public CKB data and Fiber's own invoice code.
+
+## What the evidence shows
+
+Each finding links to its data and to the check that re-reads it.
+
+1. **The brand is paid before the store collects, on every completed sale.** On testnet the brand's own node reports `Paid` for every completed sale. The ledger reads each price and share from the store's and the brand's node and compares them with Tillshare's records: every one matches. [Live proof](https://tillshare-two.vercel.app/proof) · [snapshot](docs/results/testnet/20261218T203140Z) · [how it's read](services/settlement/src/orchestrator/ledger.ts)
+2. **A complete sale, checked without trusting us.** Four new nodes, three new channels, one sale, one supplier payment and one checkout that fails on purpose, then the channels close. The closing transactions on CKB show each party's exact gain or cost, and those match the signed invoices to the shannon. [The batch, step by step](#one-sale-checked-on-chain) · [`scripts/verify/verify.py`](scripts/verify/verify.py)
+3. **Failures end safely.** Five tampered checkouts were refused before payment. A brand that fails after the customer pays leads to a refund, confirmed by the store's node about 1.2 s after the sale started. An offline brand is refused before payment while other brands keep selling. [Scenarios](https://tillshare-two.vercel.app/proof#scenarios)
+4. **A brand holding back its secret doesn't put the customer at risk.** On the live testnet nodes a brand received the store's payment, held its secret for 16.5 minutes and went offline. It then released the secret while disconnected. The customer's payment stayed held throughout, and the store collected once the brand reconnected. [Log](docs/results/testnet/experiments/hold-expiry-20261218.jsonl) · [script](scripts/experiments/hold-expiry.ts)
+5. **Failures are kept, not hidden.** Six earlier scenario runs failed, and each stays in the history with its cause and fix. One mistake of ours was corrected by experiment ([below](#checked-and-attacked)).
+
+### Measured
+
+<!-- measured:start (written by scripts/evidence/readme.py; do not edit by hand) -->
+Snapshot [`20261218T203140Z`](docs/results/testnet/20261218T203140Z), read from the live service; the [Proof page](https://tillshare-two.vercel.app/proof) shows today's figures.
+
+| What | Measured |
+|---|---|
+| Sales completed on testnet, brand confirmed `Paid` on its own node | **44 of 44** |
+| Store invoices `Paid` on the store's node · prices matching Tillshare's records · brand shares matching the brand's signed invoice | **44 · 44 · 44** of 44 |
+| Item prices · paid to brands · kept by stores after fees | 582.00 CKB · 431.00 CKB · 150.57 CKB |
+| Fees: customers (on top of the price) · stores (to pay brands) | 0.582 CKB · 0.431 CKB |
+| From the customer's payment being held to the brand paid · to the sale complete (median) | **332 ms · 661 ms** (95th percentile 1027 ms) |
+| Refunded, each only after the store's node confirmed the release · expired unpaid | 6 · 7 |
+| Scenarios passing on their latest run · earlier failed runs kept | **6 of 6** · 6 |
+| Fresh-channel batch, re-checked from public CKB data and signed invoices | **31 of 31** checks pass, including the self-test: 3 checks fail on a falsified copy |
+| Automated tests | **32** passing |
+<!-- measured:end -->
+
+### Check it yourself in 90 seconds
+
+1. **Open [Set up a test brand](https://tillshare-two.vercel.app/pilot)**, with no wallet and no sign-up:
+   1. create a brand and list a product;
+   2. consign it to the demo store;
+   3. pay as the customer.
+
+   Your share arrives before the store collects.
+2. **Open [Proof → Checked without trusting us](https://tillshare-two.vercel.app/proof#independent)** and click any of the six channel transactions on the CKB explorer.
+3. **Run the verifier** from a clone. It needs no keys or accounts, only Python 3 and, once, a Rust build of Fiber's own invoice decoder:
+
+   ```bash
+   cargo build --release --manifest-path tools/invoice-check/Cargo.toml
+   python3 scripts/verify/verify.py --tamper
+   ```
+
+   It prints one line per claim, labelled by what it rests on: public CKB data, signed Fiber artifacts, our nodes' reports, or what we state. It then shows that a falsified copy of the evidence fails.
+
+## For the judges
+
+| Judged on | Where to see it |
+|---|---|
+| **Completeness** | A working product on testnet. [Pilot onboarding](https://tillshare-two.vercel.app/pilot) runs create brand → list product → consign → sell → see it in both workspaces. Also: [store](https://tillshare-two.vercel.app/store) and [brand](https://tillshare-two.vercel.app/brands/brand-a) workspaces with balances, sales history, statements and invites; supplier payment and restock; [checkout](https://tillshare-two.vercel.app/shop) with live status and a receipt. |
+| **User experience** | No crypto words on the main path: "paid first", "held", "refunded", each with what happens next. Details stay one click away: receipts, signatures and node reports. Works on phones. |
+| **Relevance to Fiber** | Built on hold invoices that share one payment hash across two payments. Also uses invoice signatures as authorization, `tlc_expiry_limit`, payment reconciliation from the node, multi-hop routing for the supplier, and cooperative closes for public reconciliation. See [every Fiber feature it uses](#every-fiber-feature-it-uses). |
+| **Technical soundness** | 32 tests, including fault injection. Refunds only on confirmed release. A [hold-expiry experiment](#checked-and-attacked) on live nodes. A [verifier](scripts/verify/verify.py) over public data that is shown to fail on tampered input. |
+| **Market viability** | A documented problem: [Made Cleveland](https://www.news5cleveland.com/news/local-news/former-cleveland-heights-consignment-shop-vendors-say-owner-hasnt-paid-them-in-months) vendors owed up to $1,296.97 each, and brands owed over $10,000 when [Neighborhood Goods](https://www.modernretail.co/operations/as-neighborhood-goods-shuts-down-brands-await-final-payments/) closed. Also a fair [Stripe Connect comparison](docs/research/customer-discovery.md#6-why-a-store-would-say-yes-and-what-it-costs) and a [first-ten-stores plan](#go-to-market). We say plainly that it hasn't been validated with real shops. |
+| **Documentation** | This README, [how to check every number](docs/verify.md), [operations](docs/operations.md), [customer discovery](docs/research/customer-discovery.md), and raw evidence in [`docs/results`](docs/results). |
+| **Usefulness** | It removes the money a shop owes its makers, rather than tracking it. Each sale also becomes two or three Fiber payments between businesses that trade again and again. |
+
+## One sale, checked on-chain
+
+Four nodes started for this batch (customer, store, brand, supplier), with three channels and test CKB from the public faucet. The sale used Tillshare's own signed terms and wallet checks.
+
+<!-- batch:start (written by scripts/evidence/readme.py; do not edit by hand) -->
+| Step | Evidence | Where |
+|---|---|---|
+| Customer opens a channel to the store, 200 CKB | [`0xf9c97a…348a`](https://testnet.explorer.nervos.org/transaction/0xf9c97a54706a0ed1fa23649d391cadd5f48674a80f3561f30db0d77e70cb348a) | CKB |
+| Store opens channels to the brand and to the supplier, 200 CKB each | [`0x9179ad…a345`](https://testnet.explorer.nervos.org/transaction/0x9179ad440b1f8d69e66f57a1604cfc9d89535e61c09fcec3e661876d8856a345), [`0x05e492…4e26`](https://testnet.explorer.nervos.org/transaction/0x05e492b2b68c6099ca6686c9ebd31500ad279e329b303e4af7721445b4d04e26) | CKB |
+| **Sale.** The brand signs its 9.00 CKB share of a 12.00 CKB item; the customer pays; the brand is paid in 537 ms; the store collects | payment hash `0x3c6536b0…`, secret released | Fiber, signed |
+| **Supplier.** The brand pays its supplier 5.00 CKB from that share, through the store for a 0.005 CKB fee | payment hash `0xad26bd24…`, secret released | Fiber, signed |
+| **Failure.** A second checkout: the customer pays, the brand withdraws, the store's payment is refused, the customer's payment is released | payment hash `0xe16c28e2…`, no secret | Fiber, signed |
+| All three channels close cooperatively | [`0xa0f499…f7b5`](https://testnet.explorer.nervos.org/transaction/0xa0f499fe88d538100c1b4c14d4400cf8d9a029362132884b6458a89ae076f7b5), [`0x4e14c2…4abf`](https://testnet.explorer.nervos.org/transaction/0x4e14c2ef205f9a8b257ab539338d1489fbecb10043061a7fb0b23af93aed4abf), [`0x46d0b1…a525`](https://testnet.explorer.nervos.org/transaction/0x46d0b1b493756ccb1717e8125036aaec61bde3004c40d6209a217662e188a525) | CKB |
+
+| Party | Balance change, from the opening and closing transactions | Matches |
+|---|---|---|
+| Customer | **−12.000 CKB** | one sale; the failed checkout cost nothing |
+| Brand | **+3.995 CKB** | its 9.00 CKB share, less 5.00 CKB to its supplier and a 0.005 CKB fee |
+| Store | **+3.005 CKB** | its 3.00 CKB margin, plus 0.005 CKB for forwarding |
+| Supplier | **+5.000 CKB** | the supplier invoice |
+<!-- batch:end -->
+
+**What this proves, and what it doesn't.**
+- The closing balances prove each party's totals.
+- The signed invoices and the brand's released secret tie those totals to exactly one sale, one supplier payment and no payment for the failed checkout.
+- They don't show the order of payments by themselves.
+- These four nodes are also ours.
+- The link between a node's signing key and its on-chain address is stated by us, because Fiber's signing key isn't its funding key.
+
+Bundle: [`bundle.json`](docs/results/testnet/batch/bundle.json). Verifier output: [`verify-output.txt`](docs/results/testnet/batch/verify-output.txt).
+
+## How it works
+
+1. **The brand authorizes the sale.** Its own Fiber node signs a payment request for its share. Signing also reserves the item.
 2. **The store's invoice uses the same payment lock** for the full price.
-3. **The customer's wallet checks both signatures and the shared lock** before paying. The payment is then **held** at the store; the store can't collect it yet.
-4. **The store pays the brand its share first.**
-5. **The brand's node releases the secret** only after it has received the full signed amount.
-6. **Only with that secret can the store collect** the customer's payment.
+3. **The customer's wallet checks both signatures and the shared lock**, then pays. The money is **held** at the store, which can't collect it yet.
+4. **The store pays the brand first.**
+5. **The brand's node releases the secret** once it has received its full share.
+6. **Only with that secret can the store collect.**
 
-If the brand can't be paid, the secret is never released: the store can't collect, and the customer's payment is released back.
+![How Tillshare settles a sale](docs/media/how-it-works.png)
 
-The rule that protects the brand is in the settlement engine ([`engine.ts`](services/settlement/src/orchestrator/engine.ts)). A sale moves on only on what the store's own node reports, never on a guess:
+The engine moves a sale on only on what the store's own node reports ([`engine.ts`](services/settlement/src/orchestrator/engine.ts)):
 
 ```ts
 const leg = await this.brandLeg(s.payment_hash);
@@ -54,113 +144,90 @@ if (p.status === "Failed") {
 }
 ```
 
-It runs on public CKB testnet today, on unmodified Fiber v0.10.1 nodes. Figures as of 18 Dec 2026; [live figures](https://tillshare-two.vercel.app/proof):
-- **44 sales completed, 44 of 44 confirmed `Paid` on the brand's own node**, with a median of 661 ms from the customer's payment being held to the sale completing.
-- **6 sales refunded**, each marked refunded only after the store's node confirmed the money was released.
-- **Six scenarios pass**, including tampered checkouts, a brand failing after the customer pays, and a brand offline. All 6 earlier failed runs are kept and explained.
-- **A brand pays its supplier from its proceeds**, then restocks the shop in the same step.
-- **A fresh batch, opened and closed on-chain, re-checks to the shannon from public CKB data** (below).
-
-## For judges
-
-**Check the brand-first promise without trusting us**, from a clone, with no account and no key:
-
-```bash
-cargo build --release --manifest-path tools/invoice-check/Cargo.toml   # once: Fiber's own invoice decoder, v0.10.1
-python3 scripts/verify/verify.py --tamper                                # Python 3 standard library only
-```
-
-It reads a published evidence batch and re-checks it against public CKB testnet data and Fiber's own invoice code. The batch had four new nodes and three new channels, carrying one sale, one supplier payment and one checkout that fails on purpose, before the channels closed. It prints one line per claim, labelled by what it rests on:
-
-| Party | Change in its channels, from the opening and closing transactions on CKB | What the signed invoices say |
-|---|---|---|
-| Customer | **−12.000 CKB** | one 12.00 CKB sale; the failed checkout cost nothing |
-| Brand | **+3.995 CKB** | 9.00 CKB share received, 5.00 CKB paid to its supplier, 0.005 CKB fee |
-| Store | **+3.005 CKB** | 3.00 CKB margin, plus 0.005 CKB for forwarding the supplier payment |
-| Supplier | **+5.000 CKB** | the supplier invoice |
-
-**31 of 31 checks pass, and a copy of the evidence with the brand's share changed is rejected.** The closing balances prove each party's totals. The signatures and the brand's released secret tie those totals to exactly this one sale, one supplier payment and no payment for the failed checkout. They don't show the order of payments by themselves, and these four nodes are also ours. ([Bundle](apps/web/public/evidence/batch-20261218/bundle.json), [output](docs/results/testnet/batch/verify-output.txt), [the six transactions on the explorer](https://tillshare-two.vercel.app/proof#independent).)
-
-**Five minutes, no wallet:**
-1. **[Set up a test brand](https://tillshare-two.vercel.app/pilot):** list a product, consign it to the demo store, sell it, and watch your share arrive before the store collects.
-2. **[Proof](https://tillshare-two.vercel.app/proof):** completed sales, where the money went, six scenarios with expected and actual outcomes, and every failed run.
-3. **[Any sale's receipt](https://tillshare-two.vercel.app/store#activity):** open a sale in the store's history, then its proof. The proof checks the brand's signature and the released secret.
-
-## How it works
-
-![How Tillshare settles a sale](docs/media/how-it-works.png)
-
 ![Tillshare system design](docs/media/system-design.png)
 
-What happens when something goes wrong:
+### Every Fiber feature it uses
+
+| Fiber feature | What Tillshare does with it | Where |
+|---|---|---|
+| Hold invoice (`new_invoice` with `payment_hash`) | The store's invoice reuses the brand's payment hash, so only the brand's secret settles it | `createCheckout` in [`engine.ts`](services/settlement/src/orchestrator/engine.ts) |
+| Signed invoice as authorization | The brand's node signs price, quantity, store, order and share in the invoice text | `authorize` in [`authority.ts`](services/settlement/src/brand/authority.ts) |
+| `parse_invoice` | The customer's wallet checks both signatures and every term with its own node | [`verify.ts`](services/settlement/src/domain/verify.ts), [`wallet.ts`](services/settlement/src/wallet/wallet.ts) |
+| `send_payment` with `tlc_expiry_limit` | Pays the brand within the customer's hold, leaving time to settle on-chain if needed | `onHeld` in [`engine.ts`](services/settlement/src/orchestrator/engine.ts) |
+| `send_payment` with `dry_run` (keysend) | Checks the route to the brand before the customer pays | [`liquidity.ts`](services/settlement/src/orchestrator/liquidity.ts) |
+| `get_payment` | Every outcome is read back from the node; an unclear error waits instead of guessing | `brandLeg`, `onPayingBrand` |
+| `settle_invoice`, `cancel_invoice`, `pending_tlcs` | Collect with the secret; or release the customer and call it refunded only once the held payment has left | `onBrandPaid`, `onRefunding` |
+| `get_invoice` | The ledger takes each price and status from the nodes' own invoices | [`ledger.ts`](services/settlement/src/orchestrator/ledger.ts) |
+| Multi-hop routing | A brand pays its own supplier from its proceeds | `pay-upstream` in [`server.ts`](services/settlement/src/api/server.ts) |
+| Cooperative close (`shutdown_channel`) | Each party's balance reconciled on CKB | [`evidence-batch.ts`](scripts/experiments/evidence-batch.ts) |
+
+**Why Fiber, and why it matters to Fiber.** Linking two payments to one payment hash lets "the store can't collect until the brand is paid" be enforced without an escrow agent. At about 0.1% routing cost, each small sale can settle on its own. Every sale is two Fiber payments and every restock a third, and they recur between the same businesses: steady, two-way channel use rather than one-off transfers.
+
+### When something goes wrong
 
 | Situation | Outcome | Shown |
 |---|---|---|
-| The brand can't be paid after the customer pays | The store never collects; the customer's payment is released, and the sale is marked refunded only once the store's node confirms it | On testnet, in a scenario |
-| The brand's node is offline | The checkout is refused before the customer pays; other brands keep selling | On testnet, in a scenario |
-| A checkout is tampered with (swapped secret, tripled quantity, replay, impostor brand key, edited terms) | The wallet refuses all five | On testnet, in a scenario |
-| A request to the store's node times out or is ambiguous | The sale waits and asks the node; it's never refunded on a guess | Automated tests |
-| The store pays the brand but fails to collect in time | The brand keeps its share and the store bears the loss (`missed`) | Automated tests |
-| The brand delays its secret 16.5 minutes and briefly goes offline | The customer's held payment stays safe and the store collects afterwards | On testnet ([log](docs/results/testnet/experiments/hold-expiry-20261218.jsonl)) |
+| The brand can't be paid after the customer pays | The store never collects; the customer's payment is released and confirmed | Testnet scenario |
+| The brand's node is offline | Refused before the customer pays; other brands keep selling | Testnet scenario |
+| A tampered checkout: swapped secret, tripled quantity, replay, impostor brand key, edited terms | The wallet refuses all five | Testnet scenario |
+| The brand withdraws after the customer pays | The store's payment is refused; the customer's payment is released | Testnet batch, on-chain |
+| A request to the store's node times out or is unclear | The sale waits and asks again; it's never refunded on a guess | Tests |
+| The store's service crashes after paying the brand | It settles on restart from the node's record | Devnet feasibility run |
+| The store pays the brand but fails to collect in time | The brand keeps its share; the store bears the loss (`missed`) | Tests |
 
-## What it uses on Fiber
+### Questions you'll ask
 
-| Fiber feature | Tillshare's use |
-|---|---|
-| Hold invoices (`new_invoice` with `payment_hash`) | The store's invoice reuses the brand's payment hash, so it can only be settled with the brand's secret |
-| `settle_invoice`, `cancel_invoice` | Collect with the released secret, or release the customer's payment |
-| `send_payment` with `tlc_expiry_limit`, `dry_run` | Pay the brand within the customer's hold window; check the route before the customer pays |
-| `get_payment`, `get_invoice`, `list_channels` (`pending_tlcs`) | Every state change is read back from the node; refunds wait until the held payment has left the channel |
-| `parse_invoice` and invoice signatures | The customer's wallet verifies the brand's signed terms with its own node |
-| Multi-hop routing | A brand pays its own supplier from its proceeds |
-| Cooperative channel close | The independent check reconciles each party's closing balance on CKB |
+**Can't the store just collect without paying the brand?** No. Its invoice can only be settled with the brand's secret, and only the brand's node has it. A store invoice with a different payment hash is refused by the customer's wallet; it's one of the five tampered checkouts.
 
-**Why Fiber, and why it matters to Fiber.** Linking two payments to one payment hash is what lets "the store can't collect until the brand is paid" be enforced without an escrow agent. Routing costs about 0.1% of the amount, so each small sale can settle on its own. Every sale is two Fiber payments and every restock a third, and they recur between the same businesses: steady, two-way channel use rather than one-off transfers.
+**Is this just Stripe Connect?** No. Stripe Connect splits a payment, but the platform collects first and transfers later. Tillshare makes collection conditional on the brand being paid, and the brand can verify that without trusting the store. Stripe wins on cards and familiarity ([comparison](docs/research/customer-discovery.md)).
+
+**Do shoppers need a Fiber wallet?** Today, yes. This is the biggest adoption risk, and we say so. The checkout also gives a verify kit for paying from any Fiber node.
+
+**Who pays fees?** On testnet about 0.1% per payment. The customer pays the network fee on top of the price; the store pays its fee to reach the brand out of its margin.
 
 ## Checked and attacked
 
-- **32 automated tests** (`pnpm test`). They cover:
-  - checkout verification against substituted, altered, expired, replayed and untrusted-key invoices;
-  - the sale state machine, including that a refund is impossible once the brand is paid;
-  - engine fault injection: ambiguous send errors, an unreachable node, refunds only after the held payment has left, a late brand success, missed collection, a race for the last unit, and an orphaned reservation;
-  - ledger cross-checks;
+- **32 automated tests** (`pnpm test`):
+  - checkout verification against substituted, altered, expired, replayed and untrusted-key invoices, and store invoices that would expire too soon;
+  - the sale state machine (a refund is impossible once the brand is paid);
+  - engine fault injection: ambiguous send errors, an unreachable node, refunds only after release, a late brand success, missed collection, the last unit racing, an orphaned reservation, and the brand payment bounded by the hold;
+  - ledger cross-checks that can fail;
   - paginated sales search.
-- **Failures are kept.** The six earlier failed scenario runs stay in the history, each with its cause and fix, on [/proof](https://tillshare-two.vercel.app/proof#scenarios).
-- **Self-correction.** An assessment on 18 Dec predicted, from the fnn source, that a store invoice expiring after 15 minutes would cut short the hold on a customer's payment. The real-node experiment showed it doesn't: fnn ignores that timeout once an invoice is received. Store invoices now last 24 hours anyway, with checkouts cancelled at 15 minutes, so safety doesn't depend on that special case.
-- **Figures that can fail.** The ledger reads each price and status from the store's and the brand's own invoices and compares them with Tillshare's records: 44 of 44 match.
+- **A wrong prediction, corrected by experiment.** Reading the fnn source, we expected a store invoice expiring after 15 minutes to cut a customer's hold short. The experiment on the live nodes showed it doesn't: once the invoice has received the payment, fnn ignores that timeout ("When invoice is marked as received, we ignore the hold TLC timeout"). Store invoices now last 24 hours anyway, with unpaid checkouts cancelled at 15 minutes, so safety doesn't rest on that special case.
+- **A figure that couldn't fail, replaced.** An earlier "prices equal brand shares plus margin" line was true by construction, because the margin was derived from it. It now compares Tillshare's records with the store's and the brand's own invoices.
+- **The verifier is tested against itself.** `--tamper` changes the brand's share in a copy of the evidence and confirms the checks fail.
 
 ## What you still trust
 
-- **Every node is ours.** That includes the demo brands, the shared pilot node for visitor-created brands, the demo customer wallet and the verifier batch's four nodes. A brand running its own node is the step that removes this.
-- **The link between a node's identity and its on-chain address is stated by us.** Fiber's invoice-signing key isn't the key that funds channels, so the verifier labels this "declared".
+- **Every node is ours.** That includes the demo brands, the shared pilot node for brands created by visitors, the demo customer wallet and the verifier batch's four nodes. A brand running its own node removes this.
 - **Testnet only.** Test CKB, fictional demo businesses, workspaces signed with browser tokens rather than accounts, and no audit.
 
 ## Mainnet
 
-Not before the deadline, by choice. Every primitive above is the same in fnn v0.10.1 on mainnet; only the invoice currency (`Fibb`) and the contract addresses differ.
+Not before the deadline, by choice. The primitives above behave the same in fnn v0.10.1 on mainnet; only the invoice currency (`Fibb`) and the contract addresses differ.
 
-**One operator-run mainnet loop needs about 900 CKB locked in three channels**, about 1,400 CKB with wallet margins. Nearly all of it comes back when the channels close; fees are under 1 CKB. A node auto-accepts a channel only if the opener can spend at least 100 CKB beyond its own 100 CKB reserve, so each opener funds 200 CKB.
+**One operator-run mainnet loop needs about 900 CKB locked in three channels**, about 1,400 CKB with wallet margins. Nearly all of it comes back when the channels close, and fees are under 1 CKB. Each opener funds 200 CKB, because a node auto-accepts a channel only if the opener can spend at least 100 CKB beyond its own 100 CKB reserve. We learned that on testnet when a 150 CKB channel was refused.
 
 Before that loop:
 - a mainnet configuration mode;
-- separate keys with offline backups;
+- new keys with offline backups;
 - `store_sync_writes` on and RPC kept local;
-- a testnet dress rehearsal with closes, which this batch now is.
+- a dress rehearsal, which the batch above now is.
 
-## Go to market: the first ten stores
+## Go to market
 
-Tillshare grows through relationships that already exist. A maker who consigns to several shops brings Tillshare to each of them, using the store's invite link or their own pilot brand.
+Tillshare grows through relationships that already exist. A maker who consigns to several shops brings Tillshare to each one, through the store's invite link or their own pilot brand.
 
-The first targets are shops that publish their consignment terms (split, payout schedule, stock limits). The offer is one shelf for one month, run beside the existing till, measuring settlement time, hours spent on payouts, and how many makers accept an invite.
+**The first ten stores** are shops that publish their consignment terms: split, payout schedule, stock limits. Each is offered one shelf for one month beside its existing till. We measure settlement time, hours spent on payouts, and how many makers accept an invite. The business model is a per-sale fee to the store, or a monthly fee per brand relationship.
 
-The business model is a per-sale fee to the store, or a monthly fee per brand relationship. We have researched the problem; **we haven't interviewed shops or makers or run a pilot with real businesses yet**, and nothing here claims we have. See [customer discovery](docs/research/customer-discovery.md).
+We have researched the problem from public reports and shop terms. **We haven't interviewed shops or makers or run a pilot with real businesses yet**, and nothing here claims otherwise ([customer discovery](docs/research/customer-discovery.md)).
 
 ## Limits
 
 - **Sales outside a verified checkout aren't protected.** That includes cash, or an invoice that skips the wallet's checks.
-- **Payment-expiry window.** After paying the brand, the store must collect before the customer's payment expires (about 16 hours here), or it bears the loss.
+- **The store's collection window.** After paying the brand, the store must collect before the customer's payment expires (about 16 hours here), or it bears the loss.
 - **Brands need an always-online node.** An offline brand's sales pause.
-- **Channel capacity caps concurrency.** A store can only have as many brand payments in flight as its channel can fund.
+- **Channel capacity caps concurrency.** A store can have only as many brand payments in flight as its channel can fund.
 - **Route avoidance after a failure.** After a failed payment, a Fiber node avoids that route for about 30 minutes.
 - **No returns after a sale completes**, and no stablecoin yet.
 
@@ -171,27 +238,23 @@ The business model is a per-sale fee to the store, or a monthly fee per brand re
 3. **Mainnet loop.** The operator-run loop above, published with the same verifier.
 4. **Stablecoin sales and returns.** Stablecoin sales, with the asset bound in the signed terms, and a brand-approved returns flow.
 
-## Run it from source
+## Run it yourself
 
 ```bash
 pnpm install
-pnpm test        # 32 tests
-pnpm dev:api     # settlement service; needs Fiber nodes, see docs/operations.md
-pnpm dev:web     # NEXT_PUBLIC_API_URL=http://localhost:8787
+pnpm test                              # 32 tests
+pnpm dev:api                           # settlement service; needs Fiber nodes, see docs/operations.md
+pnpm dev:web                           # NEXT_PUBLIC_API_URL=http://localhost:8787
+python3 scripts/evidence/readme.py     # rewrite this README's measured sections from docs/results
 ```
-
-[`docs/operations.md`](docs/operations.md) covers running the nodes, deploying, archiving evidence and re-running the evidence batch.
-
-## Repository
 
 | Path | What |
 |---|---|
-| `services/settlement` | Settlement service (TypeScript, Hono, SQLite): Fiber RPC client, checkout verification, sale state machine, engine, ledger, brand authority, customer wallet, API |
+| `services/settlement` | Settlement service (TypeScript, Hono, SQLite): Fiber RPC client, checkout verification, state machine, engine, ledger, brand authority, customer wallet, API |
 | `apps/web` | The product (Next.js, Tailwind): landing, pilot onboarding, store and brand workspaces, checkout, proof, research |
-| `scripts/verify` | Independent verifier over public CKB data |
-| `tools/invoice-check` | Fiber invoice decoder built on Fiber's own `fiber-types` v0.10.1 |
-| `scripts/experiments` | The hold-expiry experiment and the fresh-channel evidence batch |
-| `docs/results` | Devnet feasibility, testnet snapshots, the evidence batch, experiment logs |
+| `scripts/verify`, `tools/invoice-check` | Independent verifier over public CKB data, and Fiber's own invoice decoder (`fiber-types` v0.10.1) |
+| `scripts/experiments` | Hold-expiry experiment and the fresh-channel batch |
+| `docs/results` | Devnet feasibility, testnet snapshots, the batch, experiment logs |
 | `docs/research` | Customer discovery |
 | `infra/testnet` | fnn configuration and the supervisor for the testnet nodes |
 

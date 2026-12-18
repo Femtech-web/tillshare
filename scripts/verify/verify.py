@@ -36,6 +36,14 @@ def record(kind, claim, ok, detail=""):
     results.append({"kind": kind, "claim": claim, "ok": ok, "detail": detail})
 
 
+def key(k):
+    return str(k or "").lower().removeprefix("0x")
+
+
+# fnn's default amount an acceptor puts into a channel it auto-accepts (99 CKB occupied capacity + 1 CKB closing fee).
+ACCEPTOR_CONTRIBUTION = 100 * 100_000_000
+
+
 def ckb(shannons):
     return f"{shannons / 1e8:,.8f} CKB".rstrip("0").rstrip(".") + ("" if shannons % 100_000_000 else "")
 
@@ -104,24 +112,27 @@ def verify(b, chain, decoded):
         capacity = int(out["capacity"], 16)
         record("PUBLIC", f"{name}: opened on-chain with a Fiber funding lock", committed and is_funding,
                f"tx {c['funding_tx'][:14]}…, {ckb(capacity)} locked")
-        contrib = {}
-        for args, amount in ins.items():
-            change = outs.get((SECP_LOCK, args), 0)
-            contrib[who.get(args, args)] = amount - change
-        record("PUBLIC", f"{name}: who funded it", set(contrib) == {c["opener"], c["acceptor"]},
-               ", ".join(f"{k} {ckb(v)}" for k, v in contrib.items()) + f" (incl. {ckb(fee)} fee)")
+        declared = {c["opener"]: int(c["funding_amount"]), c["acceptor"]: ACCEPTOR_CONTRIBUTION}
+        paid = {who.get(args, args): amount - outs.get((SECP_LOCK, args), 0) for args, amount in ins.items()}
+        fee_shares = {r: paid.get(r, 0) - declared[r] for r in declared}
+        ok = (set(paid) == set(declared) and sum(declared.values()) == capacity
+              and all(v >= 0 for v in fee_shares.values()) and sum(fee_shares.values()) == fee)
+        record("PUBLIC", f"{name}: each side put in its stated amount", ok,
+               ", ".join(f"{r} {ckb(declared[r])} + {ckb(fee_shares[r])} fee" for r in declared) + f"; channel holds {ckb(capacity)}")
 
         if not c.get("shutdown_tx"):
             record("PUBLIC", f"{name}: closed cooperatively", False, "no closing transaction in the bundle")
             continue
-        ct, _, couts, cfee = flows(chain, c["shutdown_tx"])
+        ct, _, couts, _ = flows(chain, c["shutdown_tx"])
         spends = any(i["previous_output"]["tx_hash"] == c["funding_tx"] and int(i["previous_output"]["index"], 16) == c["funding_index"]
                      for i in ct["transaction"]["inputs"])
-        record("PUBLIC", f"{name}: closed by a transaction spending that channel", ct["tx_status"]["status"] == "committed" and spends,
-               f"tx {c['shutdown_tx'][:14]}…, closing fee {ckb(cfee)}")
-        for role in (c["opener"], c["acceptor"]):
-            final = couts.get((SECP_LOCK, roles[role]), 0)
-            gains.setdefault(role, {})[name] = final - contrib.get(role, 0)
+        finals = {r: couts.get((SECP_LOCK, roles[r]), 0) for r in declared}
+        closing_fee = capacity - sum(finals.values())
+        record("PUBLIC", f"{name}: closed by a transaction spending that channel", ct["tx_status"]["status"] == "committed" and spends and closing_fee >= 0,
+               f"tx {c['shutdown_tx'][:14]}…, pays " + ", ".join(f"{r} {ckb(v)}" for r, v in finals.items()) + f", closing fee {ckb(closing_fee)} (charged to {c['opener']}, who closed it)")
+        # Balance change inside the channel. fnn charges the closing fee to the party that closes, here the opener.
+        gains.setdefault(c["acceptor"], {})[name] = finals[c["acceptor"]] - declared[c["acceptor"]]
+        gains.setdefault(c["opener"], {})[name] = finals[c["opener"]] + closing_fee - declared[c["opener"]]
 
     # What the closes say each party gained or lost, compared with the signed payments.
     sale = b["sales"][0]
@@ -151,6 +162,14 @@ def verify(b, chain, decoded):
     supp_c3 = gains.get("supplier", {}).get("C3 store-supplier")
     if supp_c3 is not None:
         record("PUBLIC", "Supplier received the supplier invoice amount", supp_c3 == sup_amt, f"supplier's on-chain gain on C3 {ckb(supp_c3)}; invoice {ckb(sup_amt)}")
+    cust_c1 = gains.get("customer", {}).get("C1 customer-store")
+    if cust_c1 is not None:
+        record("PUBLIC", "Customer paid one sale's price and nothing for the failed checkout", cust_c1 == -price, f"customer's balance change on C1 {ckb(cust_c1)}")
+    store_total = sum(gains.get("store", {}).values()) if "store" in gains else None
+    if store_total is not None:
+        expect = price - share + sup_fee
+        record("PUBLIC", "Store kept its margin (price − brand share) plus the fee for forwarding the supplier payment", store_total == expect,
+               f"store's balance change across C1–C3 {ckb(store_total)}; expected {ckb(price)} − {ckb(share)} + {ckb(sup_fee)} = {ckb(expect)}")
     record("PUBLIC", "Limit of the on-chain check", True,
            "Closing balances prove net totals per channel. They match exactly this set of payments, but they do not by themselves show the order or timing of individual payments.")
 
@@ -161,13 +180,13 @@ def verify(b, chain, decoded):
         for label, s in (("sale", sale), ("failed checkout", fail)):
             bi, si = inv[s["brand_invoice"]], inv[s["store_invoice"]]
             record("CRYPTO", f"{label}: brand invoice signed by the brand's node",
-                   bi["signature_valid"] and bi["signer_is_payee"] and bi["signer"] == b["nodes"]["brand"]["pubkey"], f"signer {str(bi['signer'])[:14]}…")
+                   bi["signature_valid"] and bi["signer_is_payee"] and key(bi["signer"]) == key(b["nodes"]["brand"]["pubkey"]), f"signer {str(bi['signer'])[:14]}…")
             record("CRYPTO", f"{label}: store invoice signed by the store's node",
-                   si["signature_valid"] and si["signer_is_payee"] and si["signer"] == b["nodes"]["store"]["pubkey"], f"signer {str(si['signer'])[:14]}…")
+                   si["signature_valid"] and si["signer_is_payee"] and key(si["signer"]) == key(b["nodes"]["store"]["pubkey"]), f"signer {str(si['signer'])[:14]}…")
             record("CRYPTO", f"{label}: store invoice locked to the brand's payment", bi["payment_hash"] == si["payment_hash"], str(bi["payment_hash"])[:18] + "…")
             try:
                 terms = json.loads(bi["description"])
-                ok = terms["retailer"] == si["signer"] and int(terms["retail"], 16) == int(si["amount"]) and int(bi["amount"]) < int(si["amount"])
+                ok = key(terms["retailer"]) == key(si["signer"]) and int(terms["retail"], 16) == int(si["amount"]) and int(bi["amount"]) < int(si["amount"])
                 detail = f"brand signed: store {terms['retailer'][:12]}…, price {ckb(int(terms['retail'], 16))}, its share {ckb(int(bi['amount']))}"
             except (KeyError, ValueError, TypeError) as e:
                 ok, detail = False, f"unreadable terms: {e}"
@@ -182,7 +201,7 @@ def verify(b, chain, decoded):
         sup_pre = sup.get("preimage")
         sup_opens = sup_pre and "0x" + hashlib.sha256(bytes.fromhex(sup_pre[2:])).hexdigest() == si["payment_hash"]
         record("CRYPTO", "supplier invoice signed by the supplier and paid (secret released)",
-               si["signature_valid"] and si["signer"] == b["nodes"]["supplier"]["pubkey"] and bool(sup_opens), f"amount {ckb(int(si['amount']))}")
+               si["signature_valid"] and si["signer_is_payee"] and key(si["signer"]) == key(b["nodes"]["supplier"]["pubkey"]) and bool(sup_opens), f"amount {ckb(int(si['amount']))}")
 
     for label, s in (("sale", sale), ("failed checkout", fail)):
         record("NODE", f"{label}: outcome {s['outcome']}", True,

@@ -224,6 +224,13 @@ export default function Proof() {
             No store collected a sale without first paying the brand.
           </p>
         )}
+        <p className="mt-2 text-[14px] text-ink-2">
+          Don&apos;t want to rely on our nodes?{" "}
+          <a href="#independent" className="text-forest underline underline-offset-4">
+            See the batch anyone can re-check from public CKB data
+          </a>
+          .
+        </p>
 
         <div className="mt-8 grid gap-6 md:grid-cols-[1fr_1.1fr]">
           <div>
@@ -265,6 +272,8 @@ export default function Proof() {
             </dl>
           </div>
         </div>
+
+        <IndependentCheck />
 
         <section id="ledger" className="mt-24 scroll-mt-24">
           <div className="flex flex-wrap items-center gap-3">
@@ -597,6 +606,126 @@ export default function Proof() {
   );
 }
 
+const BATCH = "/evidence/batch-20261218";
+const EXPLORER = "https://testnet.explorer.nervos.org/transaction/";
+type VerifyRow = { kind: string; claim: string; ok: boolean; detail: string };
+type Bundle = {
+  sales: { price: string; brand_share: string }[];
+  supplier_payment: { amount: string; fee: string };
+  channels: Record<string, { funding_tx: string; shutdown_tx: string }>;
+};
+const KIND_LABEL: Record<string, string> = {
+  PUBLIC: "Public CKB data",
+  CRYPTO: "Signed Fiber artifacts",
+  NODE: "Reported by our nodes",
+  DECLARED: "Stated by us",
+  TESTS: "Automated tests only",
+  "SELF-TEST": "Self-test",
+};
+
+// A fresh-channel batch re-checked by scripts/verify/verify.py from public data; this section only reads its published output.
+function IndependentCheck() {
+  const [rows, setRows] = useState<VerifyRow[] | null>(null);
+  const [b, setB] = useState<Bundle | null>(null);
+  useEffect(() => {
+    fetch(`${BATCH}/verify-output.json`).then((r) => r.json()).then(setRows).catch(() => setRows([]));
+    fetch(`${BATCH}/bundle.json`).then((r) => r.json()).then(setB).catch(() => undefined);
+  }, []);
+  const passed = (prefix: string) => !!rows?.find((r) => r.claim.startsWith(prefix))?.ok;
+  const sale = b?.sales[0];
+  const price = sale ? BigInt(sale.price) : 0n;
+  const share = sale ? BigInt(sale.brand_share) : 0n;
+  const sup = b ? BigInt(b.supplier_payment.amount) : 0n;
+  const fee = b ? BigInt(b.supplier_payment.fee) : 0n;
+  const parties = [
+    { who: "Customer", value: -price, what: "paid for one item; the failed checkout cost nothing", ok: passed("Customer paid one sale's price") },
+    { who: "Brand", value: share - sup - fee, what: `received its ${ckb(share)} share first, then paid its supplier ${ckb(sup)}`, ok: passed("Brand's share arrived") },
+    { who: "Store", value: price - share + fee, what: `kept its ${ckb(price - share)} margin, plus ${ckbFee(fee)} for passing on the supplier payment`, ok: passed("Store kept its margin") },
+    { who: "Supplier", value: sup, what: "was paid from the brand's proceeds", ok: passed("Supplier received") },
+  ];
+  const ok = rows ? rows.filter((r) => r.ok).length : 0;
+  return (
+    <section id="independent" className="mt-24 scroll-mt-24">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="display text-[32px] text-forest md:text-[40px]">Checked without trusting us</h2>
+        <Tier kind="chain" />
+      </div>
+      <p className="mt-3 max-w-[64ch] text-[15px] leading-relaxed text-ink-2">
+        We started four new testnet nodes (a customer, a store, a brand and its supplier), opened three channels between them, and ran one sale, one supplier payment and one
+        checkout that fails on purpose. Then we closed the channels. Anyone can compare what each party had when the channels opened and closed, using public CKB data.
+      </p>
+      <dl className="mt-8 grid gap-px overflow-hidden rounded-[18px] bg-line ring-1 ring-line sm:grid-cols-2 lg:grid-cols-4">
+        {parties.map((p) => (
+          <div key={p.who} className="bg-card p-5">
+            <dt className="text-[14px] text-ink">{p.who}</dt>
+            <dd>
+              <span className="display num mt-1 block text-[26px] text-forest">{b ? `${p.value >= 0n ? "+" : "−"}${ckbFee(p.value < 0n ? -p.value : p.value)}` : <Skeleton className="h-7 w-24" />}</span>
+              <span className="mt-1 block text-[13px] leading-snug text-ink-2">{p.what}</span>
+              {rows && (
+                <span className={`mt-2 block text-[12px] ${p.ok ? "text-moss" : "text-brick"}`}>{p.ok ? "✓ Matches the on-chain closing balances" : "✕ Does not match the on-chain data"}</span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 text-[14px] text-ink">
+        {rows ? `${ok} of ${rows.length} checks pass.` : "Loading the checks…"} A copy of the evidence with the brand&apos;s share changed is rejected, so these checks can fail.
+      </p>
+      <p className="mt-2 max-w-[70ch] text-[13px] text-ink-2">
+        What this does and doesn&apos;t prove: the closing balances prove how much each party gained or paid in total. Combined with the signed payment requests and the brand&apos;s
+        released secret, they match exactly one sale, one supplier payment and no payment for the failed checkout. They don&apos;t show the order of payments on their own, and
+        these four nodes are also run by us.
+      </p>
+      <Disclosure summary="Every check, the transactions and how to re-run it" className="mt-5">
+        <div className="space-y-6 text-[13px]">
+          <div>
+            <p className="text-ink-2">Channel transactions on the CKB testnet explorer:</p>
+            <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+              {b &&
+                Object.entries(b.channels).map(([name, c]) => (
+                  <li key={name} className="text-ink">
+                    {name}:{" "}
+                    <a href={EXPLORER + c.funding_tx} target="_blank" rel="noreferrer" className="font-mono text-[12px] text-forest underline underline-offset-4">
+                      opened {short(c.funding_tx, 6, 4)}
+                    </a>{" "}
+                    ·{" "}
+                    <a href={EXPLORER + c.shutdown_tx} target="_blank" rel="noreferrer" className="font-mono text-[12px] text-forest underline underline-offset-4">
+                      closed {short(c.shutdown_tx, 6, 4)}
+                    </a>
+                  </li>
+                ))}
+            </ul>
+          </div>
+          <ul className="divide-y divide-line border-y border-line">
+            {(rows ?? []).map((r, i) => (
+              <li key={i} className="grid gap-1 py-2.5 md:grid-cols-[150px_1fr]">
+                <span className={r.ok ? "text-moss" : "text-brick"}>
+                  {r.ok ? "✓" : "✕"} {KIND_LABEL[r.kind] ?? r.kind}
+                </span>
+                <span>
+                  <span className="block text-ink">{r.claim}</span>
+                  <span className="block break-words text-ink-2">{r.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-ink-2">
+            Re-run it yourself with no keys: <span className="font-mono text-[12px] text-ink">python3 scripts/verify/verify.py --tamper</span>. Invoice signatures are checked with
+            Fiber&apos;s own <span className="font-mono text-[12px]">fiber-types</span> v0.10.1 (<span className="font-mono text-[12px]">tools/invoice-check</span>). Raw files:{" "}
+            <a href={`${BATCH}/bundle.json`} className="text-forest underline underline-offset-4">
+              evidence bundle
+            </a>{" "}
+            ·{" "}
+            <a href={`${BATCH}/verify-output.txt`} className="text-forest underline underline-offset-4">
+              verifier output
+            </a>
+          </p>
+        </div>
+      </Disclosure>
+    </section>
+  );
+}
+
 function Summary({ value, label, note }: { value: React.ReactNode; label: string; note: string }) {
   return (
     <div>
@@ -646,6 +775,8 @@ const CLAIMS: [string, string[]][] = [
       "An offline brand's sales are refused before payment while other brands keep selling.",
       "A brand can pay its supplier from proceeds and restock straight away.",
       "Five concurrent sales from one store channel.",
+      "A customer's held payment stays safe while a brand delays releasing its secret for 16.5 minutes and briefly goes offline; the store then collects normally (hold-expiry experiment, 18 Dec).",
+      "In a fresh batch on new channels, the closing balances on CKB match one sale, one supplier payment and an uncollected failed checkout, to the shannon.",
     ],
   ],
   [

@@ -1,0 +1,188 @@
+[
+  {
+    "kind": "DECLARED",
+    "claim": "Node identities and on-chain addresses",
+    "ok": true,
+    "detail": "customer: node 03510edc1c14\u2026 pays from lock 0x55bd03b700\u2026; store: node 02b420002733\u2026 pays from lock 0x91b702fb7a\u2026; brand: node 023272d2de75\u2026 pays from lock 0x8935b45a6c\u2026; supplier: node 03737a7ef041\u2026 pays from lock 0xde61c9e28e\u2026. A node's identity key is not its funding key, so this link is stated, not proven."
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C1 customer-store: opened on-chain with a Fiber funding lock",
+    "ok": true,
+    "detail": "tx 0xf9c97a54706a\u2026, 300.00000000 CKB locked"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C1 customer-store: each side put in its stated amount",
+    "ok": true,
+    "detail": "customer 200.00000000 CKB + 0.00000464 CKB fee, store 100.00000000 CKB + 0.00000246 CKB fee; channel holds 300.00000000 CKB"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C1 customer-store: closed by a transaction spending that channel",
+    "ok": true,
+    "detail": "tx 0xa0f499fe88d5\u2026, pays customer 187.99999472 CKB, store 112.00000000 CKB, closing fee 0.00000528 CKB (charged to customer, who closed it)"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C2 store-brand: opened on-chain with a Fiber funding lock",
+    "ok": true,
+    "detail": "tx 0x9179ad440b1f\u2026, 300.00000000 CKB locked"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C2 store-brand: each side put in its stated amount",
+    "ok": true,
+    "detail": "store 200.00000000 CKB + 0.00000464 CKB fee, brand 100.00000000 CKB + 0.00000246 CKB fee; channel holds 300.00000000 CKB"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C2 store-brand: closed by a transaction spending that channel",
+    "ok": true,
+    "detail": "tx 0x4e14c2ef205f\u2026, pays store 196.00499472 CKB, brand 103.99500000 CKB, closing fee 0.00000528 CKB (charged to store, who closed it)"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C3 store-supplier: opened on-chain with a Fiber funding lock",
+    "ok": true,
+    "detail": "tx 0x05e492b2b68c\u2026, 300.00000000 CKB locked"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C3 store-supplier: each side put in its stated amount",
+    "ok": true,
+    "detail": "store 200.00000000 CKB + 0.00000464 CKB fee, supplier 100.00000000 CKB + 0.00000246 CKB fee; channel holds 300.00000000 CKB"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "C3 store-supplier: closed by a transaction spending that channel",
+    "ok": true,
+    "detail": "tx 0x46d0b1b49375\u2026, pays store 194.99999472 CKB, supplier 105.00000000 CKB, closing fee 0.00000528 CKB (charged to store, who closed it)"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "Store received exactly one sale's price from the customer (the failed checkout paid nothing)",
+    "ok": true,
+    "detail": "store's on-chain gain on C1 12.00000000 CKB; signed invoice amounts: one sale at 12.00000000 CKB; a collected failure would show 24.00000000 CKB"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "Brand's share arrived and paid for the supplier invoice",
+    "ok": true,
+    "detail": "brand's on-chain gain on C2 3.99500000 CKB; expected share 9.00000000 CKB \u2212 supplier 5.00000000 CKB \u2212 routing fee 0.00500000 CKB (fee NODE-reported) = 3.99500000 CKB"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "Supplier received the supplier invoice amount",
+    "ok": true,
+    "detail": "supplier's on-chain gain on C3 5.00000000 CKB; invoice 5.00000000 CKB"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "Customer paid one sale's price and nothing for the failed checkout",
+    "ok": true,
+    "detail": "customer's balance change on C1 -12.00000000 CKB"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "Store kept its margin (price \u2212 brand share) plus the fee for forwarding the supplier payment",
+    "ok": true,
+    "detail": "store's balance change across C1\u2013C3 3.00500000 CKB; expected 12.00000000 CKB \u2212 9.00000000 CKB + 0.00500000 CKB = 3.00500000 CKB"
+  },
+  {
+    "kind": "PUBLIC",
+    "claim": "Limit of the on-chain check",
+    "ok": true,
+    "detail": "Closing balances prove net totals per channel. They match exactly this set of payments, but they do not by themselves show the order or timing of individual payments."
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "sale: brand invoice signed by the brand's node",
+    "ok": true,
+    "detail": "signer 0x023272d2de75\u2026"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "sale: store invoice signed by the store's node",
+    "ok": true,
+    "detail": "signer 0x02b420002733\u2026"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "sale: store invoice locked to the brand's payment",
+    "ok": true,
+    "detail": "0x3c6536b0b763d267\u2026"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "sale: brand's signed terms name this store, price and share",
+    "ok": true,
+    "detail": "brand signed: store 02b420002733\u2026, price 12.00000000 CKB, its share 9.00000000 CKB"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "failed checkout: brand invoice signed by the brand's node",
+    "ok": true,
+    "detail": "signer 0x023272d2de75\u2026"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "failed checkout: store invoice signed by the store's node",
+    "ok": true,
+    "detail": "signer 0x02b420002733\u2026"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "failed checkout: store invoice locked to the brand's payment",
+    "ok": true,
+    "detail": "0xe16c28e2e465daa3\u2026"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "failed checkout: brand's signed terms name this store, price and share",
+    "ok": true,
+    "detail": "brand signed: store 02b420002733\u2026, price 12.00000000 CKB, its share 9.00000000 CKB"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "sale: the store holds the brand's secret, which only the brand's node could release after being paid",
+    "ok": true,
+    "detail": "sha256(secret) equals the signed payment hash"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "failed checkout: no secret exported",
+    "ok": true,
+    "detail": "consistent with the brand never being paid; absence of a secret cannot itself be proven"
+  },
+  {
+    "kind": "CRYPTO",
+    "claim": "supplier invoice signed by the supplier and paid (secret released)",
+    "ok": true,
+    "detail": "amount 5.00000000 CKB"
+  },
+  {
+    "kind": "NODE",
+    "claim": "sale: outcome settled",
+    "ok": true,
+    "detail": "store invoice Paid, brand invoice Paid, customer payment Success, store\u2192brand Success"
+  },
+  {
+    "kind": "NODE",
+    "claim": "failed checkout: outcome refunded",
+    "ok": true,
+    "detail": "store invoice Cancelled, brand invoice Cancelled, customer payment Failed, store\u2192brand Failed"
+  },
+  {
+    "kind": "TESTS",
+    "claim": "Missed collection, payment-timeout refunds and restart recovery",
+    "ok": true,
+    "detail": "covered by services/settlement/test/engine.test.ts, not by this batch"
+  },
+  {
+    "kind": "SELF-TEST",
+    "claim": "A falsified bundle is rejected",
+    "ok": true,
+    "detail": "3 checks failed on the tampered copy"
+  }
+]

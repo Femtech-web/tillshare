@@ -1,0 +1,64 @@
+PASS  DECLARED  Node identities and on-chain addresses
+      customer: node 03510edc1c14… pays from lock 0x55bd03b700…; store: node 02b420002733… pays from lock 0x91b702fb7a…; brand: node 023272d2de75… pays from lock 0x8935b45a6c…; supplier: node 03737a7ef041… pays from lock 0xde61c9e28e…. A node's identity key is not its funding key, so this link is stated, not proven.
+PASS  PUBLIC    C1 customer-store: opened on-chain with a Fiber funding lock
+      tx 0xf9c97a54706a…, 300.00000000 CKB locked
+PASS  PUBLIC    C1 customer-store: each side put in its stated amount
+      customer 200.00000000 CKB + 0.00000464 CKB fee, store 100.00000000 CKB + 0.00000246 CKB fee; channel holds 300.00000000 CKB
+PASS  PUBLIC    C1 customer-store: closed by a transaction spending that channel
+      tx 0xa0f499fe88d5…, pays customer 187.99999472 CKB, store 112.00000000 CKB, closing fee 0.00000528 CKB (charged to customer, who closed it)
+PASS  PUBLIC    C2 store-brand: opened on-chain with a Fiber funding lock
+      tx 0x9179ad440b1f…, 300.00000000 CKB locked
+PASS  PUBLIC    C2 store-brand: each side put in its stated amount
+      store 200.00000000 CKB + 0.00000464 CKB fee, brand 100.00000000 CKB + 0.00000246 CKB fee; channel holds 300.00000000 CKB
+PASS  PUBLIC    C2 store-brand: closed by a transaction spending that channel
+      tx 0x4e14c2ef205f…, pays store 196.00499472 CKB, brand 103.99500000 CKB, closing fee 0.00000528 CKB (charged to store, who closed it)
+PASS  PUBLIC    C3 store-supplier: opened on-chain with a Fiber funding lock
+      tx 0x05e492b2b68c…, 300.00000000 CKB locked
+PASS  PUBLIC    C3 store-supplier: each side put in its stated amount
+      store 200.00000000 CKB + 0.00000464 CKB fee, supplier 100.00000000 CKB + 0.00000246 CKB fee; channel holds 300.00000000 CKB
+PASS  PUBLIC    C3 store-supplier: closed by a transaction spending that channel
+      tx 0x46d0b1b49375…, pays store 194.99999472 CKB, supplier 105.00000000 CKB, closing fee 0.00000528 CKB (charged to store, who closed it)
+PASS  PUBLIC    Store received exactly one sale's price from the customer (the failed checkout paid nothing)
+      store's on-chain gain on C1 12.00000000 CKB; signed invoice amounts: one sale at 12.00000000 CKB; a collected failure would show 24.00000000 CKB
+PASS  PUBLIC    Brand's share arrived and paid for the supplier invoice
+      brand's on-chain gain on C2 3.99500000 CKB; expected share 9.00000000 CKB − supplier 5.00000000 CKB − routing fee 0.00500000 CKB (fee NODE-reported) = 3.99500000 CKB
+PASS  PUBLIC    Supplier received the supplier invoice amount
+      supplier's on-chain gain on C3 5.00000000 CKB; invoice 5.00000000 CKB
+PASS  PUBLIC    Customer paid one sale's price and nothing for the failed checkout
+      customer's balance change on C1 -12.00000000 CKB
+PASS  PUBLIC    Store kept its margin (price − brand share) plus the fee for forwarding the supplier payment
+      store's balance change across C1–C3 3.00500000 CKB; expected 12.00000000 CKB − 9.00000000 CKB + 0.00500000 CKB = 3.00500000 CKB
+PASS  PUBLIC    Limit of the on-chain check
+      Closing balances prove net totals per channel. They match exactly this set of payments, but they do not by themselves show the order or timing of individual payments.
+PASS  CRYPTO    sale: brand invoice signed by the brand's node
+      signer 0x023272d2de75…
+PASS  CRYPTO    sale: store invoice signed by the store's node
+      signer 0x02b420002733…
+PASS  CRYPTO    sale: store invoice locked to the brand's payment
+      0x3c6536b0b763d267…
+PASS  CRYPTO    sale: brand's signed terms name this store, price and share
+      brand signed: store 02b420002733…, price 12.00000000 CKB, its share 9.00000000 CKB
+PASS  CRYPTO    failed checkout: brand invoice signed by the brand's node
+      signer 0x023272d2de75…
+PASS  CRYPTO    failed checkout: store invoice signed by the store's node
+      signer 0x02b420002733…
+PASS  CRYPTO    failed checkout: store invoice locked to the brand's payment
+      0xe16c28e2e465daa3…
+PASS  CRYPTO    failed checkout: brand's signed terms name this store, price and share
+      brand signed: store 02b420002733…, price 12.00000000 CKB, its share 9.00000000 CKB
+PASS  CRYPTO    sale: the store holds the brand's secret, which only the brand's node could release after being paid
+      sha256(secret) equals the signed payment hash
+PASS  CRYPTO    failed checkout: no secret exported
+      consistent with the brand never being paid; absence of a secret cannot itself be proven
+PASS  CRYPTO    supplier invoice signed by the supplier and paid (secret released)
+      amount 5.00000000 CKB
+PASS  NODE      sale: outcome settled
+      store invoice Paid, brand invoice Paid, customer payment Success, store→brand Success
+PASS  NODE      failed checkout: outcome refunded
+      store invoice Cancelled, brand invoice Cancelled, customer payment Failed, store→brand Failed
+PASS  TESTS     Missed collection, payment-timeout refunds and restart recovery
+      covered by services/settlement/test/engine.test.ts, not by this batch
+PASS  SELF-TEST A falsified bundle is rejected
+      3 checks failed on the tampered copy
+
+31 passed, 0 failed

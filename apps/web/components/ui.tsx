@@ -170,8 +170,9 @@ export function CheckRow({ c }: { c: Check }) {
   );
 }
 
-export function Tier({ kind }: { kind: "verifiable" | "node" | "log" | "chain" }) {
+export function Tier({ kind }: { kind: "verifiable" | "browser" | "node" | "log" | "chain" }) {
   const copy = {
+    browser: ["Checked in your browser", "bg-moss-2 text-moss"],
     verifiable: ["Anyone can check", "bg-moss-2 text-moss"],
     node: ["From our payment records", "bg-amber-2 text-amber"],
     log: ["Tillshare's own record", "bg-ivory-2 text-ink-2"],

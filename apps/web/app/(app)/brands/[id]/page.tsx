@@ -31,7 +31,7 @@ export default function Brand() {
   const [note, setNote] = useState("Materials for the next batch");
   const [restockSku, setRestockSku] = useState("");
   const [units, setUnits] = useState("2");
-  const [invoice, setInvoice] = useState<{ invoice: string; amount: string; note: string } | null>(null);
+  const [invoice, setInvoice] = useState<{ invoice: string; amount: string; note: string; fee_cap?: string } | null>(null);
   const [result, setResult] = useState<{ status: string; fee: string; restocked: { sku: string; units: number } | null } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -150,7 +150,8 @@ export default function Brand() {
         <p className="mt-3 text-[12px] text-ink-2">
           {o.earnings.custody === "pilot-node-subledger"
             ? "Testnet pilot: your balance is kept in a payment account Tillshare runs for pilot brands, worked out from the payments made to you. A real brand would have its own."
-            : `Held in this brand's own payment channel${o.earnings.channels.length === 1 ? "" : "s"} on CKB testnet.`}
+            : `Held in this brand's own payment channel${o.earnings.channels.length === 1 ? "" : "s"} on CKB testnet.`}{" "}
+          Your profile, products and stock are records in Tillshare&apos;s app; the payments settle over Fiber on CKB testnet. Totals here are for this brand only.
         </p>
       )}
 
@@ -216,7 +217,7 @@ export default function Brand() {
             </label>
           </div>
           {!amountOk && <p className="mt-2 text-[12px] text-brick">Enter an amount between 0 and 500 CKB.</p>}
-          {o?.earnings && amountOk && Number(amount) * 1e8 > Number(o.earnings.spendable) && (
+          {o?.earnings && amountOk && Number(amount) * 1e8 * 1.005 + 1e6 > Number(o.earnings.spendable) && (
             <p className="mt-2 text-[12px] text-amber">That&apos;s more than your available {ckb(o.earnings.spendable)}; the payment will be refused.</p>
           )}
           {!invoice ? (
@@ -229,6 +230,11 @@ export default function Brand() {
                 Sparrow Clay Works invoiced <span className="num">{ckb(invoice.amount)}</span> for “{invoice.note}”.
               </p>
               <p className="mt-1 break-all font-mono text-[11px] text-ink-2">{invoice.invoice.slice(0, 64)}…</p>
+              {invoice.fee_cap && (
+                <p className="mt-2 text-[12px] text-ink-2">
+                  Routing fee: at most {ckbFee(invoice.fee_cap)}. That cap is held from your balance until the payment finishes; you&apos;re charged the actual fee.
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="accent" onClick={payInvoice} disabled={busy}>
                   {busy ? "Paying over Fiber…" : `Pay ${ckb(invoice.amount)} from proceeds`}
@@ -243,7 +249,9 @@ export default function Brand() {
             <Notice tone={result.status === "Success" ? "success" : "error"} className="mt-4">
               {result.status === "Success"
                 ? `Supplier paid (network fee ${ckbFee(result.fee)}).${result.restocked ? ` ${result.restocked.units} ${result.restocked.units === 1 ? "unit is" : "units are"} back on consignment.` : ""}`
-                : `Payment ${result.status.toLowerCase()}. No money left your balance and nothing was restocked.`}
+                : ["Created", "Inflight"].includes(result.status)
+                  ? "Payment still in progress. The amount and its fee cap stay reserved from your balance; the restock is applied once the payment succeeds."
+                  : `Payment ${result.status.toLowerCase()}. No money left your balance and nothing was restocked.`}
             </Notice>
           )}
           {o && o.upstream.length > 0 && (

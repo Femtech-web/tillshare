@@ -84,7 +84,7 @@ export default function Shop() {
                         disabled={!!busy || b.offline || p.available < 1}
                         className="mt-3 rounded-full bg-forest px-5 py-2.5 text-[14px] text-ivory transition hover:bg-forest-3 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {busy === p.sku ? "Asking the brand to sign…" : "Buy with test CKB"}
+                        {busy === p.sku ? "Asking the brand to sign…" : p.available < 1 ? "Sold out" : b.offline ? "Brand offline" : "Buy with test CKB"}
                       </button>
                     </div>
                   </div>

@@ -142,6 +142,7 @@ export default function Checkout() {
             <div>
               <p className="text-[13px] text-ink-2">You pay</p>
               <p className="display num text-[44px] leading-none text-forest">{ckb(sale.retail_amount)}</p>
+              <p className="mt-2 text-[12px] text-ink-2">plus a Fiber routing fee of about {ckbFee((BigInt(sale.retail_amount) / 1000n).toString())} (0.1%)</p>
             </div>
             <p className="max-w-[220px] text-right text-[13px] leading-snug text-ink-2">
               {sale.brand.name} is paid its {ckb(sale.brand_amount)} before {sale.store.name} can collect its {ckb(storeCut)}.

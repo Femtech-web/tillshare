@@ -13,13 +13,13 @@ const LINKS = [
 ];
 
 export function SiteNav({ dark = false }: { dark?: boolean }) {
-  const [net, setNet] = useState<{ ok: boolean; network?: string } | null>(null);
+  const [net, setNet] = useState<{ ok: boolean; network?: string; payments?: { ready: boolean } } | null>(null);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
     const check = () =>
-      api<{ ok: boolean; network: string }>("/api/health")
+      api<{ ok: boolean; network: string; payments?: { ready: boolean } }>("/api/health")
         .then((r) => alive && setNet(r))
         .catch(() => alive && setNet({ ok: false }));
     check();
@@ -30,6 +30,7 @@ export function SiteNav({ dark = false }: { dark?: boolean }) {
     };
   }, []);
 
+  const ready = net?.payments ? net.payments.ready : !!net?.ok;
   const text = dark ? "text-ivory" : "text-forest";
   return (
     <header className={`${dark ? "on-dark absolute inset-x-0 top-0 z-40" : "sticky top-0 z-40 border-b hairline bg-ivory/90 backdrop-blur-md"}`}>
@@ -45,9 +46,12 @@ export function SiteNav({ dark = false }: { dark?: boolean }) {
           ))}
         </nav>
         <div className="flex items-center gap-3">
-          <span className={`hidden items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] md:flex ${dark ? "text-ivory/70" : "text-ink-2"}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${net === null ? "bg-line" : net.ok ? "bg-citron animate-pulse-dot" : "bg-brick"}`} />
-            {net === null ? "checking" : net.ok ? `${net.network} live` : "offline"}
+          <span
+            title={net?.ok ? (ready ? "The service is up and the store's Fiber channels can take payments" : "The service is up, but Fiber payments can't go through right now") : undefined}
+            className={`hidden items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] md:flex ${dark ? "text-ivory/70" : "text-ink-2"}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${net === null ? "bg-line" : !net.ok ? "bg-brick" : ready ? "bg-citron animate-pulse-dot" : "bg-amber"}`} />
+            {net === null ? "checking" : !net.ok ? "offline" : ready ? `${net.network} live` : "payments paused"}
           </span>
           <Link href="/store" className={`hidden rounded-full px-4 py-2 text-[13px] sm:inline-block ${dark ? "text-ivory hover:bg-ivory/10" : "text-forest hover:bg-ivory-2"}`}>
             Workspaces

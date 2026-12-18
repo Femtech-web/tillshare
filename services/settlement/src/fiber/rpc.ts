@@ -152,7 +152,7 @@ export class FiberNode {
     return this.call<unknown>("settle_invoice", { payment_hash: paymentHash, payment_preimage: preimage });
   }
 
-  sendPayment(p: { invoice?: string; tlcExpiryLimitMs?: number; dryRun?: boolean; targetPubkey?: string; amount?: bigint; keysend?: boolean }) {
+  sendPayment(p: { invoice?: string; tlcExpiryLimitMs?: number; dryRun?: boolean; targetPubkey?: string; amount?: bigint; keysend?: boolean; maxFeeAmount?: bigint }) {
     return this.call<Payment>("send_payment", {
       ...(p.invoice ? { invoice: p.invoice } : {}),
       ...(p.targetPubkey ? { target_pubkey: p.targetPubkey } : {}),
@@ -160,6 +160,7 @@ export class FiberNode {
       ...(p.keysend ? { keysend: true } : {}),
       ...(p.tlcExpiryLimitMs ? { tlc_expiry_limit: hex(Math.max(1, Math.floor(p.tlcExpiryLimitMs))) } : {}),
       ...(p.dryRun ? { dry_run: true } : {}),
+      ...(p.maxFeeAmount !== undefined ? { max_fee_amount: hex(p.maxFeeAmount) } : {}),
     });
   }
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { attrs, big, type FiberNode, type Hex } from "../fiber/rpc.js";
 import type { BrandAuthority } from "../brand/authority.js";
+import { payUpstream } from "../brand/upstream.js";
 import { config, retailerFinalExpiryMs } from "../config.js";
 import { getSale, type Sale, TERMINAL } from "../domain/sale.js";
 import { listProducts } from "../domain/catalog.js";
@@ -210,29 +211,18 @@ const RUNNERS: Record<ScenarioKind, (d: Deps) => Promise<Record<string, unknown>
     if (amount <= 0n) return { pass: false, reason: "brand has no earned proceeds yet" };
     const inv = await d.upstream.newInvoice({ amount, description: JSON.stringify({ po: "Clay restock", from: "Sparrow Clay Works" }), expirySeconds: 600 });
     const hash = inv.invoice.data.payment_hash;
-    const t = now();
-    db.prepare("INSERT INTO upstream_payments (payment_hash, brand_id, amount, note, status, before_receivable, created_at, updated_at) VALUES (?, ?, ?, ?, 'Created', ?, ?, ?)").run(
-      hash, brand.profile.id, amount.toString(), "Clay restock", before.receivable.toString(), t, t,
-    );
-    await brand.node.sendPayment({ invoice: inv.invoice_address });
-    let p = await brand.node.getPayment(hash);
-    for (let i = 0; i < 100 && (p.status === "Created" || p.status === "Inflight"); i++) {
-      await sleep(200);
-      p = await brand.node.getPayment(hash);
-    }
+    const p = await payUpstream(brand, { invoice: inv.invoice_address, hash, amount, note: "Clay restock", waitMs: 20_000 });
     let after = await brand.earnings();
     for (let i = 0; i < 25 && p.status === "Success" && after.spendable === before.spendable; i++) {
       await sleep(200);
       after = await brand.earnings();
     }
-    db.prepare("UPDATE upstream_payments SET status = ?, fee = ?, after_receivable = ?, updated_at = ? WHERE payment_hash = ?").run(
-      p.status, big(p.fee).toString(), after.receivable.toString(), now(), hash,
-    );
+    db.prepare("UPDATE upstream_payments SET after_receivable = ? WHERE payment_hash = ?").run(after.receivable.toString(), hash);
     return {
       pass: p.status === "Success" && after.receivable > before.receivable,
       hash,
       amount: amount.toString(),
-      fee: big(p.fee).toString(),
+      fee: p.fee.toString(),
       spendable_before: before.spendable.toString(),
       spendable_after: after.spendable.toString(),
       receivable_before: before.receivable.toString(),

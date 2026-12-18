@@ -1,10 +1,11 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import { config, nodes, type Role } from "../config.js";
 import { big, fundingTx, type Hex } from "../fiber/rpc.js";
-import type { BrandAuthority } from "../brand/authority.js";
+import { BrandError, type BrandAuthority } from "../brand/authority.js";
+import { payUpstream, reconcileUpstream, supplierFeeCap } from "../brand/upstream.js";
 import {
   type BrandProfile,
   brandById,
@@ -73,11 +74,13 @@ function publicSale(id: string) {
   };
 }
 
-function csv(rows: Record<string, unknown>[]) {
+export function csv(rows: Record<string, unknown>[]) {
   if (!rows.length) return "";
   const cols = Object.keys(rows[0]!);
   const cell = (v: unknown) => {
-    const t = v === null || v === undefined ? "" : String(v);
+    let t = v === null || v === undefined ? "" : String(v);
+    // A text cell starting like a formula is opened as text by spreadsheets, never run.
+    if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`;
     return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   return [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\n");
@@ -112,7 +115,10 @@ export function buildApi(d: Deps) {
   });
 
   const role = (c: Context): WorkspaceRole | null => readSession(c.req.header("x-tillshare-session"));
-  const isAdmin = (c: Context) => !!config.adminToken && c.req.header("x-admin-token") === config.adminToken;
+  const isAdmin = (c: Context) => {
+    const got = Buffer.from(c.req.header("x-admin-token") ?? ""), want = Buffer.from(config.adminToken);
+    return want.length > 0 && got.length === want.length && timingSafeEqual(got, want);
+  };
   const limited = (c: Context, key: string, max: number, windowMs: number) =>
     isAdmin(c) || allow(`${key}:${ip(c)}`, max, windowMs) ? null : c.json({ error: "Too many requests from this address; please wait a moment." }, 429);
   const pilotRoles = (c: Context) =>
@@ -157,7 +163,17 @@ export function buildApi(d: Deps) {
     };
   };
 
-  app.get("/api/health", (c) => c.json({ ok: true, network: config.network, scenario: runningScenario() }));
+  // "ok" only says the API answered; "payments" says whether the store and the demo wallet have ready Fiber channels.
+  let readiness = { ready: false, checked_at: 0 };
+  const paymentsReady = async () => {
+    if (now() - readiness.checked_at < 10_000) return readiness;
+    const ready = async (n: { listChannels: () => Promise<{ state: { state_name: string }; enabled?: boolean }[]> }) =>
+      (await n.listChannels()).some((ch) => ch.state.state_name === "ChannelReady" && ch.enabled !== false);
+    const ok = await Promise.all([ready(d.engine.retailer), ready(d.wallet.node)]).then((r) => r.every(Boolean)).catch(() => false);
+    readiness = { ready: ok, checked_at: now() };
+    return readiness;
+  };
+  app.get("/api/health", async (c) => c.json({ ok: true, network: config.network, scenario: runningScenario(), payments: await paymentsReady() }));
 
   app.get("/api/catalog", (c) => {
     const demo = listBrands("demo");
@@ -412,7 +428,7 @@ export function buildApi(d: Deps) {
     db.prepare(
       "INSERT INTO products (sku, brand_id, title, detail, image, retail_price, brand_share, stock, scenario_only, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
     ).run(sku, id, body.title, body.detail, body.image, ckbToShannons(body.price).toString(), ckbToShannons(body.share).toString(), body.stock, now());
-    return c.json(json(productBySku(sku)));
+    return c.json(json({ ...productBySku(sku)!, available: body.stock }));
   });
 
   // ---- brand workspace (demo and pilot)
@@ -420,6 +436,7 @@ export function buildApi(d: Deps) {
     const brand = d.brands.get(c.req.param("id"));
     if (!brand) return c.json({ error: "Unknown brand" }, 404);
     if (brand.shared && !ownsBrand(c, brand.profile.id)) return c.json({ error: "This pilot brand is private to its owner" }, 403);
+    await reconcileUpstream(brand, 5_000).catch(() => undefined);
     const stale = brand.sales().filter((s) => s.status === "Open" || s.status === "Received").slice(0, 25);
     await Promise.all(stale.map((s) => brand.status(s.payment_hash as Hex).catch(() => null)));
     const earnings = await brand.earnings().catch(() => null);
@@ -479,7 +496,8 @@ export function buildApi(d: Deps) {
       description: JSON.stringify({ po: note, from: UPSTREAM.name, to: brand.profile.name }),
       expirySeconds: 900,
     });
-    return c.json({ invoice: inv.invoice_address, payment_hash: inv.invoice.data.payment_hash, amount: big(inv.invoice.amount).toString(), note });
+    const value = big(inv.invoice.amount);
+    return c.json({ invoice: inv.invoice_address, payment_hash: inv.invoice.data.payment_hash, amount: value.toString(), fee_cap: supplierFeeCap(value).toString(), note });
   });
 
   // Pays the brand's supplier from sale proceeds; optionally restocks consigned inventory once paid.
@@ -500,31 +518,13 @@ export function buildApi(d: Deps) {
     const payee = Object.assign({}, ...parsed.data.attrs).payee_public_key;
     if (payee !== upstreamKey) return c.json({ error: "Only invoices from the brand's registered supplier can be paid in the demo" }, 400);
     if (restock && productBySku(restock.sku)?.brandId !== brand.profile.id) return c.json({ error: "That product is not this brand's" }, 400);
-    const amount = big(parsed.amount);
-    const before = await brand.earnings();
-    if (before.spendable < amount) return c.json({ error: "Not enough earned proceeds for this invoice" }, 400);
-    const hash = parsed.data.payment_hash;
-    db.prepare(
-      "INSERT OR IGNORE INTO upstream_payments (payment_hash, brand_id, amount, note, status, before_receivable, created_at, updated_at) VALUES (?, ?, ?, ?, 'Created', ?, ?, ?)",
-    ).run(hash, brand.profile.id, amount.toString(), note, before.receivable.toString(), now(), now());
-    await brand.node.sendPayment({ invoice });
-    let p = await brand.node.getPayment(hash);
-    for (let i = 0; i < 60 && (p.status === "Created" || p.status === "Inflight"); i++) {
-      await new Promise((r) => setTimeout(r, 250));
-      p = await brand.node.getPayment(hash);
+    try {
+      const r = await payUpstream(brand, { invoice, hash: parsed.data.payment_hash, amount: big(parsed.amount), note, restock });
+      return c.json(json(r));
+    } catch (e) {
+      if (e instanceof BrandError) return c.json({ error: e.message }, 400);
+      throw e;
     }
-    db.prepare("UPDATE upstream_payments SET status = ?, fee = ?, updated_at = ? WHERE payment_hash = ?").run(p.status, big(p.fee).toString(), now(), hash);
-    let after = await brand.earnings();
-    for (let i = 0; i < 20 && p.status === "Success" && !brand.shared && after.spendable === before.spendable; i++) {
-      await new Promise((r) => setTimeout(r, 200));
-      after = await brand.earnings();
-    }
-    db.prepare("UPDATE upstream_payments SET after_receivable = ? WHERE payment_hash = ?").run(after.receivable.toString(), hash);
-    if (p.status === "Success" && restock) {
-      db.prepare("UPDATE products SET stock = stock + ? WHERE sku = ?").run(restock.units, restock.sku);
-      logEvent(null, "brand.restocked", { brand: brand.profile.id, sku: restock.sku, units: restock.units, paid_with: hash });
-    }
-    return c.json(json({ status: p.status, fee: big(p.fee), before, after, payment_hash: hash, restocked: p.status === "Success" ? restock ?? null : null }));
   });
 
   app.post("/api/brands/:id/authorizations/:hash/withdraw", async (c) => {

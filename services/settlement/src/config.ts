@@ -18,12 +18,16 @@ function nodeUrl(role: Role) {
   return process.env[key] ?? `http://127.0.0.1:${DEFAULT_PORTS[network][role]}`;
 }
 
+function missing(name: string): never {
+  throw new Error(`${name} must be set in production`);
+}
+
 export const config = {
   network,
   port: Number(process.env.PORT ?? 8787),
   dataDir: process.env.DATA_DIR ?? "./.data",
   adminToken: process.env.ADMIN_TOKEN ?? "",
-  sessionSecret: process.env.SESSION_SECRET ?? "dev-only-session-secret",
+  sessionSecret: process.env.SESSION_SECRET ?? (process.env.FLY_APP_NAME ? missing("SESSION_SECRET") : "dev-only-session-secret"),
   corsOrigins: (process.env.CORS_ORIGINS ?? "http://localhost:3000").split(","),
   hubP2pAddr: process.env.HUB_P2P_ADDR ?? (network === "testnet" ? "/ip4/127.0.0.1/tcp/8231" : "/ip4/127.0.0.1/tcp/8345"),
   explorer: network === "testnet" ? "https://testnet.explorer.nervos.org" : null,

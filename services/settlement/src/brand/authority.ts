@@ -113,11 +113,14 @@ export class BrandAuthority {
     return chans.filter((c) => c.state.state_name === "ChannelReady" && c.enabled).reduce((s, c) => s + big(c.remote_balance), 0n);
   }
 
-  // A pilot brand's balance is its own receipts minus its own supplier payments on the shared node.
+  // A pilot brand's balance is its own receipts minus its own supplier payments on the shared node, counting an unfinished
+  // payment at its amount plus its fee cap.
   ledgerBalance() {
     const inflow = db.prepare("SELECT COALESCE(SUM(CAST(amount AS INTEGER)), 0) AS n FROM brand_authorizations WHERE brand_id = ? AND status = 'Paid'").get(this.profile.id) as { n: number };
     const outflow = db
-      .prepare("SELECT COALESCE(SUM(CAST(amount AS INTEGER) + CAST(COALESCE(fee, '0') AS INTEGER)), 0) AS n FROM upstream_payments WHERE brand_id = ? AND status = 'Success'")
+      .prepare(
+        "SELECT COALESCE(SUM(CAST(amount AS INTEGER) + CAST(COALESCE(CASE WHEN status = 'Success' THEN fee ELSE fee_cap END, '0') AS INTEGER)), 0) AS n FROM upstream_payments WHERE brand_id = ? AND status IN ('Success', 'Created', 'Inflight')",
+      )
       .get(this.profile.id) as { n: number };
     return BigInt(inflow.n) - BigInt(outflow.n);
   }

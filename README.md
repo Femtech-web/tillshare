@@ -19,6 +19,8 @@ Consignment runs on trust in the till. A maker leaves stock in a shop; the shop 
 
 > **What it means for your money.** A shop sells your 12 CKB candle, and your share is 9 CKB. The 9 CKB arrives in your own payment channel in about a third of a second, before the shop can touch the remaining 3. If you can't be paid, the shop can't collect either, and the customer's money goes back. There is no balance owed, no payout date, nothing to chase.
 
+**Watch:** [the 2½-minute demo](https://youtu.be/2GQ6x3NLnXY), recorded on the live app.
+
 **Live:** [the app](https://tillshare-two.vercel.app) · [set up a test brand](https://tillshare-two.vercel.app/pilot) · [make a purchase](https://tillshare-two.vercel.app/shop) · [proof](https://tillshare-two.vercel.app/proof) · [check every number](docs/verify.md) · [research](https://tillshare-two.vercel.app/research)
 
 ### What only Tillshare does

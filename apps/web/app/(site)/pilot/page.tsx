@@ -24,7 +24,8 @@ interface Product {
   retailPrice: string;
   brandShare: string;
   image: string;
-  available: number;
+  available?: number;
+  stock?: number;
 }
 
 export default function PilotPage() {
@@ -62,13 +63,13 @@ function Pilot() {
     }
     const existing = pilotBrands()[0];
     if (!existing || invite) return;
-    api<{ products: Product[] }>(`/api/brands/${existing.id}/overview`, { session: existing.token })
+    api<{ products: Product[]; paid_count: number }>(`/api/brands/${existing.id}/overview`, { session: existing.token })
       .then((o) => {
         setBrand(existing);
         const p = o.products[0];
         if (p) {
           setProduct(p);
-          setStep(2);
+          setStep(o.paid_count > 0 ? 4 : 2);
         } else setStep(1);
       })
       .catch(() => {});
@@ -122,6 +123,13 @@ function Pilot() {
       setStep(2);
     });
 
+  const refreshProduct = async () => {
+    if (!brand || !product) return;
+    const o = await api<{ products: Product[] }>(`/api/brands/${brand.id}/overview`, { session: brand.token }).catch(() => null);
+    const p = o?.products.find((x) => x.sku === product.sku);
+    if (p) setProduct(p);
+  };
+
   const openCheckout = () =>
     run(async () => {
       if (!product) return;
@@ -133,6 +141,7 @@ function Pilot() {
     });
 
   const margin = Number(price) - Number(share);
+  const available = product?.available ?? product?.stock ?? 0;
   const field = "mt-1.5 w-full rounded-lg bg-card px-3.5 py-2.5 text-[15px] text-ink ring-1 ring-line focus:ring-2 focus:ring-forest";
 
   return (
@@ -150,15 +159,15 @@ function Pilot() {
           <ol className="mt-8 space-y-1" aria-label="Setup progress">
             {STEPS.map((s, i) => (
               <li key={s} aria-current={i === step ? "step" : undefined} className={`flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] ${i === step ? "bg-forest text-ivory" : i < step ? "text-forest" : "text-ink-2"}`}>
-                <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] ${i < step ? "bg-citron text-forest" : i === step ? "bg-ivory/15" : "ring-1 ring-line"}`}>
-                  {i < step ? "✓" : i + 1}
+                <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] ${i < step || (step === 4 && i === 4) ? "bg-citron text-forest" : i === step ? "bg-ivory/15" : "ring-1 ring-line"}`}>
+                  {i < step || (step === 4 && i === 4) ? "✓" : i + 1}
                 </span>
                 {s}
               </li>
             ))}
           </ol>
           <p className="mt-8 border-t border-line pt-5 text-[12px] leading-relaxed text-ink-2">
-            Pilot brands are real, lasting records on the CKB test network. Your workspace stays private to this browser for 30 days. Pilot brands share a payment account
+            Your brand, products and stock are records in Tillshare&apos;s app; the payments between customer, store and brand settle over Fiber on CKB testnet. Your workspace stays private to this browser for 30 days. Pilot brands share a payment account
             run by Tillshare, and your balance is tracked within it; a real brand would have its own. Sign-in is a browser token, not a full account.
           </p>
         </aside>
@@ -243,7 +252,7 @@ function Pilot() {
                 <div className="flex-1">
                   <p className="text-[15px] text-forest">{product.title}</p>
                   <p className="text-[13px] text-ink-2">
-                    {ckb(product.retailPrice)} on the shelf · {ckb(product.brandShare)} to {brand.name} · {product.available} units
+                    {ckb(product.retailPrice)} on the shelf · {ckb(product.brandShare)} to {brand.name} · {available} {available === 1 ? "unit" : "units"} consigned
                   </p>
                 </div>
               </div>
@@ -251,8 +260,8 @@ function Pilot() {
                 Common Room now carries your product. The store can't sell it with a checkout of its own: each sale needs your approval, which names your
                 share and reserves a unit. The store creates that checkout next.
               </p>
-              <Next onClick={openCheckout} disabled={busy}>
-                {busy ? "Approving the checkout…" : "Ring it up at Common Room"}
+              <Next onClick={openCheckout} disabled={busy || available < 1}>
+                {available < 1 ? "Out of stock: restock it from your workspace" : busy ? "Approving the checkout…" : "Ring it up at Common Room"}
               </Next>
             </Card>
           )}
@@ -308,7 +317,7 @@ function Pilot() {
                   <p className="display mt-1 text-[22px]">Common Room →</p>
                 </Link>
               </div>
-              <button onClick={() => setStep(2)} className="mt-5 text-[13px] text-forest underline underline-offset-4">
+              <button onClick={() => refreshProduct().then(() => setStep(2))} className="mt-5 text-[13px] text-forest underline underline-offset-4">
                 Sell another one
               </button>
             </Card>

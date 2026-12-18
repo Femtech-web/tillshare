@@ -46,7 +46,9 @@ const EVENT: Record<string, string> = {
   missed: "Store missed its collection",
 };
 
-function Check({ ok, title, children }: { ok: boolean | null; title: string; children: React.ReactNode }) {
+const isHash = (h: unknown): h is string => typeof h === "string" && /^0x[0-9a-f]{64}$/i.test(h);
+
+function Check({ ok, title, source, children }: { ok: boolean | null; title: string; source: "verifiable" | "browser" | "node"; children: React.ReactNode }) {
   return (
     <li className="flex gap-3 py-3">
       <span aria-hidden className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] ${ok === null ? "bg-ivory-2 text-ink-2" : ok ? "bg-moss text-ivory" : "bg-brick text-ivory"}`}>
@@ -58,6 +60,9 @@ function Check({ ok, title, children }: { ok: boolean | null; title: string; chi
           <span className="sr-only">{ok === null ? " (not applicable)" : ok ? " (confirmed)" : " (not confirmed)"}</span>
         </p>
         <p className="mt-0.5 text-[13px] leading-relaxed text-ink-2">{children}</p>
+        <p className="mt-1.5">
+          <Tier kind={source} />
+        </p>
       </div>
     </li>
   );
@@ -84,10 +89,15 @@ export default function Receipt() {
   useEffect(() => {
     const pre = p?.independently_verifiable.preimage;
     if (!pre) return;
+    const lock = p!.independently_verifiable.brand_invoice.payment_hash;
+    if (!isHash(pre) || !isHash(lock) || !isHash(p!.sale.payment_hash)) {
+      setBrowserCheck(false);
+      return;
+    }
     const bytes = new Uint8Array(pre.slice(2).match(/.{2}/g)!.map((b) => parseInt(b, 16)));
     crypto.subtle.digest("SHA-256", bytes).then((d) => {
       const hex = "0x" + [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
-      setBrowserCheck(hex === p!.sale.payment_hash);
+      setBrowserCheck(hex === lock.toLowerCase() && hex === p!.sale.payment_hash.toLowerCase());
     });
   }, [p]);
 
@@ -141,8 +151,17 @@ export default function Receipt() {
             <p className="mt-1 text-[15px] text-ink-2">
               {item} · sold by {storeName} for {brandName}
             </p>
+            {!sale && (
+              <p className="mt-2 max-w-[58ch] text-[13px] leading-relaxed text-ink-2">
+                Names aren&apos;t shown because this sale belongs to a testnet pilot brand, whose workspace stays private to its owner. Everything else on
+                this receipt is the same for anyone with the link.
+              </p>
+            )}
           </div>
-          <StatePill state={p.sale.state} />
+          <div className="flex flex-col items-end gap-1.5">
+            <StatePill state={p.sale.state} />
+            <span className="text-[11px] text-ink-2">Status from our payment records</span>
+          </div>
         </div>
 
         <p className="mt-6 max-w-[62ch] text-[16px] leading-relaxed text-ink">
@@ -179,13 +198,16 @@ export default function Receipt() {
 
         <h2 className="mt-10 text-[17px] font-medium text-forest">How you can be sure</h2>
         <ul className="mt-2 divide-y divide-line">
-          <Check ok={iv.brand_invoice.signature_valid && !!iv.brand_invoice.payee_is_brand} title={`${cap(brandName)} agreed to this exact sale`}>
+          <Check ok={iv.brand_invoice.signature_valid === true && iv.brand_invoice.payee_is_brand === true} source="verifiable" title={`${cap(brandName)} agreed to this exact sale`}>
             The brand signed the price, its share and the order before anything was paid.
           </Check>
-          <Check ok={iv.brand_invoice.payment_hash === iv.retailer_invoice.payment_hash} title={`${cap(storeName)} couldn't collect without paying the brand first`}>
+          <Check
+            ok={isHash(iv.brand_invoice.payment_hash) && iv.brand_invoice.payment_hash === iv.retailer_invoice.payment_hash && iv.brand_invoice.payment_hash === p.sale.payment_hash}
+            source="verifiable"
+            title={`${cap(storeName)} couldn't collect without paying the brand first`}>
             The store&apos;s payment request is locked to the brand&apos;s. Only the brand can unlock it, and only after being paid.
           </Check>
-          <Check ok={iv.preimage ? !!browserCheck : null} title={iv.preimage ? "The brand's payment went through" : "The brand was never paid, so the store couldn't collect"}>
+          <Check ok={iv.preimage ? browserCheck : null} source="browser" title={iv.preimage ? "The brand's payment went through" : "The brand was never paid, so the store couldn't collect"}>
             {iv.preimage
               ? `The brand released its unlock code, and your browser just checked that it fits the lock${browserCheck === null ? " (checking…)" : browserCheck ? "." : " — it does not match."}`
               : "No unlock code was released."}

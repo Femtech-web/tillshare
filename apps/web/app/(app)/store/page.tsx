@@ -178,7 +178,7 @@ export default function Store() {
           kind="Running total"
           label="Your margin, after fees"
           value={o ? ckb(o.totals.net_margin) : <Skeleton className="h-8 w-32 bg-ivory/10" />}
-          note={o ? `From ${o.totals.settled} completed sales, after ${ckbFee(o.totals.routing_fees)} in fees to pay brands` : undefined}
+          note={o ? `${ckb(o.totals.gross_margin)} gross from ${o.totals.settled} completed sales, less ${ckbFee(o.totals.routing_fees)} in routing fees to pay brands` : undefined}
         />
         <Balance kind="Running total" label="Paid to brands" value={o ? ckb(o.totals.paid_to_brands) : <Skeleton className="h-8 w-32" />} note="Each paid before you collected that sale" />
         <Balance
@@ -194,6 +194,13 @@ export default function Store() {
           note="How much more you can receive right now"
         />
       </div>
+      <p className="mt-3 text-[12px] text-ink-2">
+        Totals cover this store&apos;s sales for its demo brands and any pilot brands set up in this browser. Figures for every Tillshare testnet sale are on the{" "}
+        <Link href="/proof" className="text-forest underline underline-offset-4">
+          Proof page
+        </Link>
+        .
+      </p>
 
       <div className="mt-8 grid gap-6 2xl:grid-cols-[1.4fr_1fr]">
         <Panel id="sell" title="Sell consigned stock" aside={<span className="text-[12px] text-ink-2">The brand approves each checkout</span>}>
